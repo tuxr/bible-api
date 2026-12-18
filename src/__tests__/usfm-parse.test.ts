@@ -87,6 +87,8 @@ describe("bsbUsfmCleanup", () => {
   it.each([
     ["morning — the first day", "morning—the first day"],
     ["one to help him.[’’]", "one to help him."],
+    ["one to help him.’’", "one to help him."],
+    ["And let all the people say, ‘Amen!’’’", "And let all the people say, ‘Amen!’"],
     ["the 1,775 shekels [of silver] he made", "the 1,775 shekels of silver he made"],
     ["she named vvv him Ben-oni.", "she named him Ben-oni."],
     ["their registration numbered... 40,500.", "their registration numbered 40,500."],

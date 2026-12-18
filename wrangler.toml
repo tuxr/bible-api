@@ -5,8 +5,9 @@ compatibility_date = "2026-04-15"
 compatibility_flags = ["nodejs_compat"]
 upload_source_maps = true
 
-# Keep workers.dev subdomain active as backup
-workers_dev = true
+# Disable public workers.dev subdomain so traffic routes through custom domain / WAF; keep previews enabled
+workers_dev = false
+preview_urls = true
 
 # Custom domain configuration - update this for your own deployment
 # Remove or modify the routes section to use your own domain
@@ -22,9 +23,10 @@ routes = [
 enabled = true
 
 # CPU time per request (Workers Paid; default 30 s). A guard against runaway code, not D1 cost:
-# time spent waiting on D1 is not CPU time. Enforced only when deployed.
+# time spent waiting on D1 is not CPU time. Observed 7-day CPU (2026-12-18): p50 3.1 ms,
+# p99 19.3 ms, p99.9 27.8 ms (~9x headroom at 250 ms). Enforced only when deployed.
 [limits]
-cpu_ms = 1000
+cpu_ms = 250
 
 # D1 Database binding
 # IMPORTANT: If you're deploying your own instance, you need to:
@@ -55,3 +57,7 @@ namespace_id = "1002"
 
 [observability]
 enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 0.1
