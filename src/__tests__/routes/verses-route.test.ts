@@ -273,4 +273,12 @@ describe("GET /v1/verses/:reference route", () => {
 
     expect(body.verses[0]).not.toHaveProperty("segments");
   });
+
+  it("returns 400 with no-store on malformed URL percent-encoding", async () => {
+    const res = await verses.request("/%E0%A4%A", {}, createRouteEnv());
+    expect(res.status).toBe(400);
+    expect(res.headers.get("Cache-Control")).toContain("no-store");
+    expect(await res.json()).toEqual({ error: "Invalid URL encoding in reference" });
+    expect(getTranslation).not.toHaveBeenCalled();
+  });
 });

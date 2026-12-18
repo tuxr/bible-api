@@ -13,7 +13,12 @@ import { parseSegmentsFlag, parseStoredSegments } from "../lib/segments.js";
 const verses = new Hono<{ Bindings: Env }>();
 
 verses.get("/:reference", async (c) => {
-  const reference = decodeURIComponent(c.req.param("reference"));
+  let reference: string;
+  try {
+    reference = decodeURIComponent(c.req.param("reference"));
+  } catch {
+    return badRequest(c, "Invalid URL encoding in reference");
+  }
   const translationId = (c.req.query("translation") ?? "web").toLowerCase();
   const segmentsFlag = parseSegmentsFlag(c.req.query("segments"));
   if (segmentsFlag === "invalid") return badRequest(c, "Invalid segments flag");

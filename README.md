@@ -1,38 +1,42 @@
 # Bible API
 
-A self-hosted Bible API built on Cloudflare Workers with D1 (SQLite + FTS5). Supports multiple translations, full-text search, and includes both canonical books and Apocrypha (~80 books total).
+A self-hosted Bible API built on Cloudflare Workers with D1 (SQLite + FTS5). Supports six translations (English, Hebrew, and Greek), word-level lexicon study, verse layout metadata, full-text search, and 86 books including Apocrypha (~144,500 verses).
 
-## Live API
+## Hosting & Documentation
 
-**Base URL:** https://bible-api.dws-cloud.com
+- **Documentation:** https://tuxr.github.io/bible-api
+- **Wiki:** https://github.com/tuxr/bible-api/wiki (architecture, data pipeline, adding translations)
+- **Public apps powered by this API:** [Bible Web](https://bible.dws-cloud.com) and [Bible MCP](https://tuxr.github.io/bible-mcp)
 
-**Documentation:** https://tuxr.github.io/bible-api
-
-**Wiki:** https://github.com/tuxr/bible-api/wiki (architecture, data pipeline, adding translations)
-
-> **Note:** This is a free, public instance you can use immediately. For production applications with high traffic, consider [deploying your own instance](#deploy-your-own).
+> **Self-hosted / Private by default:** The author's production Worker runs privately behind Cloudflare Service Bindings (`workers_dev = false`, `preview_urls = false`, no public hostname) to serve Bible Web and Bible MCP. To call the REST API directly, [deploy your own instance](#deploy-your-own) on Cloudflare Workers + D1.
 
 ```bash
-# Try it
-curl "https://bible-api.dws-cloud.com/v1/verses/John%203:16"
+# Example against your own deployment
+curl "https://<your-worker-url>/v1/verses/John%203:16"
 ```
 
 ## Features
 
-- **Multiple Translations**: Includes WEB (World English Bible), KJV (King James Version), BSB (Berean Standard Bible), and WLC (Westminster Leningrad Codex — Hebrew Old Testament)
-- **Full-Text Search**: Powered by SQLite FTS5 for fast, relevant search results
-- **Comprehensive**: 66 canonical books plus Apocrypha/Deuterocanonical books
-- **Flexible References**: Supports various formats (abbreviations, numbered books, URL-encoded, comma-separated with context inheritance)
-- **Case-Insensitive**: Translation and testament parameters accept any case (e.g., `KJV`, `kjv`, `Kjv`)
-- **Edge Deployment**: Runs on Cloudflare Workers for low-latency responses worldwide
-- **Aggressive Caching**: Cache-Control headers for CDN and browser caching (immutable Bible content cached for 30 days at edge)
+- **Six Translations**:
+  - `web` — World English Bible (default, modern English, public domain)
+  - `kjv` — King James Version (1769, public domain)
+  - `bsb` — Berean Standard Bible (66 books, modern English, public domain)
+  - `wlc` — Westminster Leningrad Codex (Hebrew OT, 39 books, word-tagged)
+  - `tcgnt` — Text-Critical Greek New Testament (Byzantine Textform / RP2018, 27 books, word-tagged)
+  - `sblgnt` — SBL Greek New Testament (Critical Text, CC BY 4.0, 27 books, word-tagged)
+- **Word Study & Lexicon**: Opt-in `words=1` on chapters (Greek & Hebrew lemmas, Strong's numbers, morphology, contextual glosses) plus `/v1/lexicon` Strong's lookup
+- **Verse Layout**: Opt-in `layout=1` on chapters for paragraph/poetry blocks, section headings, Psalm titles, and stanza breaks
+- **Full-Text Search**: Keyed contentless SQLite FTS5 (`verses_search`) with single-round-trip batched count + page queries and diacritic-insensitive Hebrew & Greek matching
+- **Comprehensive**: 66 canonical books plus Apocrypha/Deuterocanonical books (86 books total)
+- **Flexible References**: Supports abbreviations, numbered books, URL-encoded input, and comma-separated references with context inheritance
+- **Edge-First Performance**: D1 Global Read Replication sessions (`withSession("first-unconstrained")`), Workers Caching (`[cache] enabled = true`), and per-isolate translation/count caching
 
 ## Architecture
 
 ```mermaid
 graph LR
-    Client([Client]) -->|HTTPS| Worker[Cloudflare Worker]
-    Worker -->|SQL| D1[(D1)]
+    Client([Service Binding / Client]) --> Worker[Cloudflare Worker]
+    Worker -->|D1 Read Replication| D1[(D1 SQLite + FTS5)]
 ```
 
 ## API Endpoints
@@ -81,7 +85,7 @@ Designed for sequential reading apps. Returns a full chapter with `navigation.pr
 
 Navigation includes `testament` (OT/NT/AP) so clients can handle boundaries (e.g., stop at Revelation or continue into Apocrypha).
 
-**Word study (opt-in):** `words=1` tags every word of a tagged translation (`tcgnt` Greek NT, `wlc` Hebrew OT) with its lemma, Strong's number, morphology and an English gloss, and adds the lexicon entries those words point at plus source attribution. Without `words=1` the payload is unchanged; untagged translations (`web`, `kjv`, `bsb`) return the normal payload.
+**Word study (opt-in):** `words=1` tags every word of a tagged translation (`sblgnt` Critical Text Greek NT, `tcgnt` Byzantine Greek NT, `wlc` Hebrew OT) with its lemma, Strong's number, morphology and an English gloss, and adds the lexicon entries those words point at plus source attribution. Without `words=1` the payload is unchanged; untagged translations (`web`, `kjv`, `bsb`) return the normal payload.
 
 ```
 GET /v1/chapters/Luke/9?translation=tcgnt&words=1

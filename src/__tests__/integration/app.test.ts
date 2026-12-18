@@ -40,6 +40,7 @@ describe("API integration (SELF.fetch)", () => {
           books: "/v1/books",
           translations: "/v1/translations",
           random: "/v1/random",
+          lexicon: "/v1/lexicon/:id",
           health: "/v1/health",
         },
       });
@@ -54,8 +55,8 @@ describe("API integration (SELF.fetch)", () => {
       const body = await parseJson<{ status: string; translations: number; verses: number }>(res);
       expect(body).toEqual({
         status: "ok",
-        translations: 3,
-        verses: 8,
+        translations: 4,
+        verses: 9,
       });
     });
   });
@@ -265,9 +266,17 @@ describe("API integration (SELF.fetch)", () => {
             description: "Greek NT test translation",
             revision: "2026-09-24",
           },
+          {
+            id: "sblgnt",
+            name: "SBL Greek New Testament",
+            language: "grc",
+            license: "CC BY 4.0",
+            description: "Critical Text Greek NT test translation",
+            revision: null,
+          },
         ])
       );
-      expect(body).toHaveLength(3);
+      expect(body).toHaveLength(4);
     });
   });
 

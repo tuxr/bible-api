@@ -31,7 +31,7 @@ type StoredVerse = { book_id: string; chapter: number; verse: number; text: stri
 const parsedDir = join(process.cwd(), "data", "parsed");
 const target = process.argv.includes("--remote") ? "--remote" : "--local";
 const dryRun = process.argv.includes("--dry-run");
-const allIds = ["web", "kjv", "wlc", "tcgnt", "bsb"];
+const allIds = ["web", "kjv", "wlc", "tcgnt", "bsb", "sblgnt"];
 const ids = process.argv.find((arg) => arg.startsWith("--translations="))?.slice("--translations=".length).split(",") ?? allIds;
 
 function escapeSql(value: string): string { return value.replace(/'/g, "''"); }
