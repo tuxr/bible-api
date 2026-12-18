@@ -47,11 +47,8 @@ const SCHEMA_STATEMENTS = [
     language TEXT NOT NULL,
     entry TEXT NOT NULL
   )`,
-  `CREATE INDEX IF NOT EXISTS idx_verses_lookup ON verses(translation_id, book_id, chapter, verse)`,
-  `CREATE INDEX IF NOT EXISTS idx_verses_translation ON verses(translation_id)`,
   `CREATE INDEX IF NOT EXISTS idx_verses_book ON verses(book_id)`,
   `CREATE INDEX IF NOT EXISTS idx_books_order ON books(book_order)`,
-  `CREATE INDEX IF NOT EXISTS idx_books_testament ON books(testament)`,
   ...SEARCH_INDEX_DDL,
 ];
 

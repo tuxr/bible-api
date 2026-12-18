@@ -8,6 +8,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { Env } from "./types.js";
+import { readDb } from "./lib/db.js";
 import { CACHE_NONE, notFound, serverError } from "./lib/response.js";
 
 // Import route handlers
@@ -67,11 +68,12 @@ let verseCountCache: { count: number; at: number } | undefined;
 // Health check endpoint - must never crash
 app.get("/v1/health", async (c) => {
   try {
+    const db = readDb(c.env.DB);
     // Always touch the database, so a failing D1 still reports "degraded".
-    const translationCount = await c.env.DB.prepare("SELECT COUNT(*) as count FROM translations").first<{ count: number }>();
+    const translationCount = await db.prepare("SELECT COUNT(*) as count FROM translations").first<{ count: number }>();
 
     if (!verseCountCache || Date.now() - verseCountCache.at > VERSE_COUNT_TTL_MS) {
-      const verseCount = await c.env.DB.prepare("SELECT COUNT(*) as count FROM verses").first<{ count: number }>();
+      const verseCount = await db.prepare("SELECT COUNT(*) as count FROM verses").first<{ count: number }>();
       verseCountCache = { count: verseCount?.count ?? 0, at: Date.now() };
     }
 

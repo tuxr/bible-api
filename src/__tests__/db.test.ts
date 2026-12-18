@@ -4,7 +4,14 @@
 
 import { describe, it, expect, vi, beforeAll } from "vitest";
 import { env } from "cloudflare:test";
-import { getVerses, getVersesForMultipleReferences, searchVerses } from "../lib/db.js";
+import {
+  getTranslation,
+  getTranslations,
+  getVerses,
+  getVersesForMultipleReferences,
+  readDb,
+  searchVerses,
+} from "../lib/db.js";
 import { BOOKS_BY_ID } from "../lib/books-data.js";
 import { setupTestDatabase } from "./helpers/test-db.js";
 import type { ParsedReference } from "../lib/parser.js";
@@ -565,5 +572,71 @@ describe("getVersesForMultipleReferences", () => {
     const result = await getVersesForMultipleReferences(db, refs, "web");
 
     expect(result).toEqual({ success: false, error: "Database query failed" });
+  });
+});
+
+describe("D1 read replication sessions, batching, and isolate caching", () => {
+  it("opens a first-unconstrained D1 session when withSession is available", () => {
+    const session = { prepare: vi.fn() };
+    const withSession = vi.fn(() => session);
+    const db = { prepare: vi.fn(), withSession } as unknown as D1Database;
+
+    expect(readDb(db)).toBe(session);
+    expect(withSession).toHaveBeenCalledWith("first-unconstrained");
+  });
+
+  it("batches search count and page queries into a single D1 round-trip", async () => {
+    const batch = vi.fn(async (_statements: unknown[]) => [
+      { results: [{ total_count: 1 }] },
+      {
+        results: [
+          {
+            id: 1,
+            translation_id: "web",
+            book_id: "JHN",
+            chapter: 3,
+            verse: 16,
+            text: "For God so loved the world",
+          },
+        ],
+      },
+    ]);
+    const session = {
+      prepare: vi.fn((sql: string) => ({
+        bind: vi.fn((...args: unknown[]) => ({ sql, args })),
+      })),
+      batch,
+    };
+    const db = { withSession: vi.fn(() => session) } as unknown as D1Database;
+
+    const result = await searchVerses(db, "loved", "web");
+
+    expect(result.success).toBe(true);
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch.mock.calls[0]?.[0]).toHaveLength(2);
+    if (result.success) {
+      expect(result.data.total).toBe(1);
+      expect(result.data.results).toHaveLength(1);
+    }
+  });
+
+  it("caches translations per D1 binding so getTranslation avoids extra D1 round-trips", async () => {
+    const all = vi.fn(async () => ({
+      results: [
+        { id: "bsb", name: "Berean Standard Bible", language: "en", license: "Public Domain", description: null },
+        { id: "web", name: "World English Bible", language: "en", license: "Public Domain", description: null },
+      ],
+    }));
+    const prepare = vi.fn(() => ({ all }));
+    const db = { prepare } as unknown as D1Database;
+
+    const first = await getTranslations(db);
+    const second = await getTranslation(db, "bsb");
+    const missing = await getTranslation(db, "nonexistent");
+
+    expect(first.success).toBe(true);
+    expect(second).toMatchObject({ success: true, data: { id: "bsb" } });
+    expect(missing).toEqual({ success: true, data: null });
+    expect(prepare).toHaveBeenCalledTimes(1);
   });
 });

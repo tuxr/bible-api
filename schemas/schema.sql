@@ -52,11 +52,11 @@ CREATE TABLE IF NOT EXISTS lexicon (
 );
 
 -- Performance indexes
-CREATE INDEX IF NOT EXISTS idx_verses_lookup ON verses(translation_id, book_id, chapter, verse);
-CREATE INDEX IF NOT EXISTS idx_verses_translation ON verses(translation_id);
+-- Note: UNIQUE(translation_id, book_id, chapter, verse) already creates an autoindex covering
+-- (translation_id, book_id, chapter, verse) and its (translation_id) prefix;
+-- idx_books_testament_order(testament, book_order) covers (testament) lookups.
 CREATE INDEX IF NOT EXISTS idx_verses_book ON verses(book_id);
 CREATE INDEX IF NOT EXISTS idx_books_order ON books(book_order);
-CREATE INDEX IF NOT EXISTS idx_books_testament ON books(testament);
 
 -- Search index (src/lib/search-index.ts; keep SEARCH_INDEX_DDL in sync with this section).
 -- Contentless FTS5 table whose rowid is each verse's canonical position,

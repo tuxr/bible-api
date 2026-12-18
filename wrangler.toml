@@ -1,8 +1,9 @@
 name = "bible-api"
 account_id = "f1d73e238b0fc9f95f93c8cabaad0e2a"  # Your Cloudflare Account ID
 main = "src/index.ts"
-compatibility_date = "2024-11-01"
+compatibility_date = "2026-04-15"
 compatibility_flags = ["nodejs_compat"]
+upload_source_maps = true
 
 # Keep workers.dev subdomain active as backup
 workers_dev = true
