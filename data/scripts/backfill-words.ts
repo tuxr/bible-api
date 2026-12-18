@@ -39,7 +39,7 @@ const dryRun = process.argv.includes("--dry-run");
 const adoptRevision = new Set(
   process.argv.find((arg) => arg.startsWith("--adopt-revision="))?.slice("--adopt-revision=".length).split(",") ?? []
 );
-const allIds = ["web", "kjv", "wlc", "tcgnt", "bsb"];
+const allIds = ["web", "kjv", "wlc", "tcgnt", "bsb", "sblgnt"];
 // --translations=tcgnt,…: only these. D1 bills per row read, and every run reads each
 // selected translation's verses once (about 150,000 rows for all five).
 // --lexicon-only: skip the verses, for a change that only touches lexicon entries.
@@ -97,6 +97,7 @@ const SOURCE_ZIPS: Record<string, string> = {
   tcgnt: "grctcgnt_usfx.zip",
   // The publisher's USFM release, which marks the words of Jesus (eBible's engbsb does not).
   bsb: "bsb_usfm.zip",
+  sblgnt: "grcsbl_usfx.zip",
 };
 
 /**

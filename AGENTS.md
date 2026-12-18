@@ -4,7 +4,7 @@ Guidance for AI agents and humans working in this repository.
 
 ## Production
 
-**Live API:** https://bible-api.dws-cloud.com
+**Deployment:** Private Cloudflare Worker (Service-Binding-only via `env.BIBLE_API` in `bible-web` and `bible-mcp`; no public hostname, `workers_dev = false`, `preview_urls = false`)
 **Documentation:** https://tuxr.github.io/bible-api
 **Wiki:** https://github.com/tuxr/bible-api/wiki
 

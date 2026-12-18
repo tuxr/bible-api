@@ -101,6 +101,20 @@ export async function seedTestData(db: D1Database): Promise<void> {
     )
     .run();
 
+  await db
+    .prepare(
+      `INSERT INTO translations (id, name, language, license, description)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    .bind(
+      "sblgnt",
+      "SBL Greek New Testament",
+      "grc",
+      "CC BY 4.0",
+      "Critical Text Greek NT test translation"
+    )
+    .run();
+
   for (const [id, searchId] of Object.entries(SEARCH_IDS)) {
     await db.prepare(`UPDATE translations SET search_id = ? WHERE id = ?`).bind(searchId, id).run();
   }
@@ -148,6 +162,13 @@ export async function seedTestData(db: D1Database): Promise<void> {
       16,
       "Οὕτω γὰρ ἠγάπησεν ὁ Θεὸς τὸν κόσμον, ὥστε τὸν υἱὸν αὐτοῦ τὸν μονογενῆ ἔδωκεν",
     ],
+    [
+      "sblgnt",
+      "JHN",
+      3,
+      16,
+      "Οὕτως γὰρ ἠγάπησεν ὁ θεὸς τὸν κόσμον ὥστε τὸν ⸀υἱὸν τὸν μονογενῆ ἔδωκεν",
+    ],
   ] as const;
 
   for (const [translationId, bookId, chapter, verse, text] of verses) {
@@ -165,6 +186,7 @@ export async function seedTestData(db: D1Database): Promise<void> {
 async function seedWordData(db: D1Database): Promise<void> {
   const tagged = [
     ["tcgnt", "JHN", 3, 16, tcgntJohn316Words],
+    ["sblgnt", "JHN", 3, 16, tcgntJohn316Words],
     ["wlc", "GEN", 1, 1, wlcGenesis11Words],
   ] as const;
   for (const [translationId, bookId, chapter, verse, words] of tagged) {

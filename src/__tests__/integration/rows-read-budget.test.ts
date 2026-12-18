@@ -192,4 +192,34 @@ describe("rows read per request", () => {
     expect(res.status).toBe(400);
     expect(rowsRead).toBeLessThanOrEqual(SLACK);
   });
+
+  it("GET /v1/verses/John 3:16 and comma-separated verses read only requested rows", async () => {
+    const single = await measure("/v1/verses/John%203:16?translation=web");
+    expect(single.res.status).toBe(200);
+    expect(single.rowsRead).toBeLessThanOrEqual(1 + SLACK);
+
+    const multi = await measure("/v1/verses/Genesis%201:1,%20John%203:16?translation=web");
+    expect(multi.res.status).toBe(200);
+    // Two independent indexed verse+book joins, still nowhere near the 5,000 filler rows.
+    expect(multi.rowsRead).toBeLessThanOrEqual(2 * (1 + SLACK));
+  });
+
+  it("GET /v1/lexicon single and batch lookups use primary key index", async () => {
+    const single = await measure("/v1/lexicon/G2316");
+    expect(single.res.status).toBe(200);
+    expect(single.rowsRead).toBeLessThanOrEqual(3 + SLACK);
+
+    const batch = await measure("/v1/lexicon?ids=G2316,H7225");
+    expect(batch.res.status).toBe(200);
+    expect(batch.rowsRead).toBeLessThanOrEqual(6 + SLACK);
+  });
+
+  it("GET /v1/chapters/John/3?translation=sblgnt&words=1 stays within verse + lexicon budget", async () => {
+    const { res, rowsRead } = await measure("/v1/chapters/John/3?translation=sblgnt&words=1");
+    expect(res.status).toBe(200);
+    const body = await parseJson<ChapterApiResponse>(res);
+    const lexiconIds = new Set(body.verses.flatMap((v) => v.words ?? []).map((w) => w.strong).filter(Boolean));
+    expect(lexiconIds.size).toBeGreaterThan(0);
+    expect(rowsRead).toBeLessThanOrEqual(body.verses.length + 3 * lexiconIds.size + SLACK);
+  });
 });

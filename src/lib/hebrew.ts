@@ -20,13 +20,13 @@ export function stripHebrewDiacritics(text: string): string {
 /**
  * Build the plain-text value stored in verses.text_plain for FTS indexing.
  * English translations use the display text; WLC stores unpointed Hebrew and
- * TCGNT stores folded Greek.
+ * Greek NT editions (TCGNT, SBLGNT) store folded Greek.
  */
 export function toSearchPlainText(translationId: string, text: string): string {
   if (translationId === "wlc") {
     return stripHebrewDiacritics(text);
   }
-  if (translationId === "tcgnt") {
+  if (translationId === "tcgnt" || translationId === "sblgnt") {
     return stripGreekDiacritics(text);
   }
   return text;

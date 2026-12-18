@@ -24,8 +24,9 @@ describe("containsGreek", () => {
 });
 
 describe("toSearchPlainText", () => {
-  it("normalizes tcgnt and leaves web/kjv paths alone", () => {
+  it("normalizes tcgnt and sblgnt and leaves web/kjv paths alone", () => {
     expect(toSearchPlainText("tcgnt", JHN_3_16)).toBe(stripGreekDiacritics(JHN_3_16));
+    expect(toSearchPlainText("sblgnt", JHN_3_16)).toBe(stripGreekDiacritics(JHN_3_16));
     expect(toSearchPlainText("web", JHN_3_16)).toBe(JHN_3_16);
     expect(toSearchPlainText("kjv", JHN_3_16)).toBe(JHN_3_16);
   });

@@ -5,6 +5,8 @@
 import { describe, it, expect, vi, beforeAll } from "vitest";
 import { env } from "cloudflare:test";
 import {
+  getLexiconEntries,
+  getRandomVerse,
   getTranslation,
   getTranslations,
   getVerses,
@@ -638,5 +640,85 @@ describe("D1 read replication sessions, batching, and isolate caching", () => {
     expect(second).toMatchObject({ success: true, data: { id: "bsb" } });
     expect(missing).toEqual({ success: true, data: null });
     expect(prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not cache empty translations lists or DB failures, and isolates bindings", async () => {
+    const all = vi.fn()
+      .mockResolvedValueOnce({ results: [] })
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce({
+        results: [{ id: "web", name: "World English Bible", language: "en", license: null, description: null }],
+      });
+    const db1 = { prepare: vi.fn(() => ({ all })) } as unknown as D1Database;
+    const db2 = {
+      prepare: vi.fn(() => ({
+        all: vi.fn(async () => ({
+          results: [{ id: "kjv", name: "King James Version", language: "en", license: null, description: null }],
+        })),
+      })),
+    } as unknown as D1Database;
+
+    expect(await getTranslations(db1)).toEqual({ success: true, data: [] });
+    expect((await getTranslations(db1)).success).toBe(false);
+    expect(await getTranslation(db1, "web")).toMatchObject({ success: true, data: { id: "web" } });
+    expect(await getTranslation(db2, "web")).toEqual({ success: true, data: null });
+    expect(all).toHaveBeenCalledTimes(3);
+  });
+
+  it("caches random verse scope counts per D1 binding and isolates scopes", async () => {
+    let countCalls = 0;
+    const sampleRow = {
+      id: 1,
+      translation_id: "web",
+      book_id: "JHN",
+      chapter: 3,
+      verse: 16,
+      text: "For God so loved the world",
+    };
+    const db = {
+      prepare: vi.fn((sql: string) => ({
+        bind: vi.fn(() => ({
+          first: vi.fn(async () => {
+            if (sql.includes("COUNT(*)")) {
+              countCalls++;
+              return { count: 10 };
+            }
+            return sampleRow;
+          }),
+        })),
+      })),
+    } as unknown as D1Database;
+
+    const r1 = await getRandomVerse(db, "web");
+    const r2 = await getRandomVerse(db, "web");
+    const r3 = await getRandomVerse(db, "web", { bookId: "JHN" });
+
+    expect(r1.success).toBe(true);
+    expect(r2.success).toBe(true);
+    expect(r3.success).toBe(true);
+    // Same scope ("web") hit cache on r2; different scope ("web:JHN") counted once more.
+    expect(countCalls).toBe(2);
+  });
+
+  it("handles batched search errors cleanly and returns empty Map for empty getLexiconEntries", async () => {
+    const failingSession = {
+      prepare: vi.fn(() => ({ bind: vi.fn(() => ({})) })),
+      batch: vi.fn(async () => { throw new Error("D1 batch failed"); }),
+    };
+    const failDb = { withSession: vi.fn(() => failingSession) } as unknown as D1Database;
+    const searchRes = await searchVerses(failDb, "love", "web");
+    expect(searchRes.success).toBe(false);
+
+    const unusedDb = { prepare: vi.fn() } as unknown as D1Database;
+    const emptyLex = await getLexiconEntries(unusedDb, []);
+    expect(emptyLex).toEqual({ success: true, data: new Map() });
+    expect(unusedDb.prepare).not.toHaveBeenCalled();
+
+    const failLexDb = {
+      prepare: vi.fn(() => ({
+        bind: vi.fn(() => ({ all: vi.fn(async () => { throw new Error("lexicon down"); }) })),
+      })),
+    } as unknown as D1Database;
+    expect((await getLexiconEntries(failLexDb, ["G1841"])).success).toBe(false);
   });
 });

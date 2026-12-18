@@ -188,4 +188,30 @@ describe("GET /v1/chapters/:book/:chapter route", () => {
 
     expect(body.verses[0]).not.toHaveProperty("segments");
   });
+
+  it("returns 503 with no-store when words=1 lexicon lookup fails", async () => {
+    getTranslation.mockResolvedValue({
+      success: true,
+      data: { id: "sblgnt", name: "SBL Greek New Testament", language: "grc", license: "CC BY 4.0", description: null },
+    });
+    getChapterVerses.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          ...genesisVerses[0],
+          translation_id: "sblgnt",
+          book_id: "JHN",
+          chapter: 3,
+          verse: 16,
+          words: JSON.stringify([{ surface: "θεὸς", strong: "G2316", gloss: "God" }]),
+        },
+      ],
+    });
+    getLexiconEntries.mockResolvedValue({ success: false, error: "Lexicon unavailable" });
+
+    const res = await chapters.request("/John/3?translation=sblgnt&words=1", {}, createRouteEnv());
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Cache-Control")).toContain("no-store");
+    expect(await res.json()).toEqual({ error: "Lexicon unavailable" });
+  });
 });

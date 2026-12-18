@@ -139,6 +139,10 @@ async function main() {
       console.error("    ERROR: TCGNT should have ~7954 verses");
       errors++;
     }
+    if (row.translation_id === "sblgnt" && count < 7900) {
+      console.error("    ERROR: SBLGNT should have ~7939 verses");
+      errors++;
+    }
   }
 
   // Check for duplicates
