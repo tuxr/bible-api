@@ -214,6 +214,35 @@ export async function getVersesForMultipleReferences(
 export const SEARCH_RESULT_WINDOW = 1000;
 
 /**
+ * Build a safe FTS5 MATCH expression from a user query.
+ *
+ * Paired double quotes (`"living water"` or smart quotes `“living water”`) become an FTS5
+ * phrase expression (`"living water"`), requiring adjacent words in order. Unquoted tokens
+ * remain individually quoted terms combined with implicit AND (`"living" "water"`). Unmatched
+ * quotes and empty phrases are stripped safely so malformed input cannot inject FTS5 operators.
+ */
+export function buildFtsQuery(query: string): string {
+  const normalized = normalizeSearchQuery(query).replace(/[“”]/g, '"');
+  const clauses: string[] = [];
+  const pattern = /"([^"]*)"|(\S+)/g;
+  for (const match of normalized.matchAll(pattern)) {
+    const phrase = match[1];
+    if (phrase !== undefined) {
+      const words = phrase.trim().split(/\s+/).filter((word) => word.length > 0);
+      if (words.length > 0) {
+        clauses.push(`"${words.join(" ").replace(/"/g, '""')}"`);
+      }
+      continue;
+    }
+    const raw = (match[2] ?? "").replace(/"/g, "");
+    if (raw.length > 0) {
+      clauses.push(`"${raw}"`);
+    }
+  }
+  return clauses.join(" ");
+}
+
+/**
  * Search verses through `verses_search` (src/lib/search-index.ts), whose rowid is each verse's
  * canonical position. The translation, book and testament filters become one rowid range, so
  * FTS5 reads only matches in scope, already in order: the count stops at
@@ -236,15 +265,7 @@ export async function searchVerses(
   const limit = options?.limit ?? 20;
   const offset = options?.offset ?? 0;
 
-  // Build the search query
-  // FTS5 MATCH requires specific syntax for the query
-  // Escape double quotes within terms to prevent query injection
-  const normalizedQuery = normalizeSearchQuery(query);
-  const ftsQuery = normalizedQuery
-    .split(/\s+/)
-    .filter((term) => term.length > 0)
-    .map((term) => `"${term.replace(/"/g, '""')}"`)
-    .join(" ");
+  const ftsQuery = buildFtsQuery(query);
 
   if (ftsQuery.length === 0) {
     return { success: true, data: { results: [], total: 0, totalCapped: false } };
