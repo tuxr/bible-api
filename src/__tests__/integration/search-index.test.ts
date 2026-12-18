@@ -99,6 +99,13 @@ describe("verses_search triggers", () => {
     expect(quoted.results.map((v) => v.verse)).toEqual([10]);
     expect(quoted.total).toBe(1);
 
+    expect(buildFtsQuery('Jesus,“living water”')).toBe('"Jesus," "living water"');
+    expect(buildFtsQuery('("living water")')).toBe('"living water"');
+    for (const q of ['("living water")', '…“living water”!', 'given,"living water"']) {
+      const result = await search(q, "web", { bookId: "JHN" });
+      expect(result.results.map((v) => v.verse)).toEqual([10]);
+    }
+
     const smartQuoted = await search("“living water”", "web", { bookId: "JHN" });
     expect(smartQuoted.results.map((v) => v.verse)).toEqual([10]);
   });

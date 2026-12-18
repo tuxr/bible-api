@@ -224,7 +224,8 @@ export const SEARCH_RESULT_WINDOW = 1000;
 export function buildFtsQuery(query: string): string {
   const normalized = normalizeSearchQuery(query).replace(/[“”]/g, '"');
   const clauses: string[] = [];
-  const pattern = /"([^"]*)"|(\S+)/g;
+  // End bare tokens at a quote even when the phrase touches punctuation.
+  const pattern = /"([^"]*)"|([^"\s]+)/g;
   for (const match of normalized.matchAll(pattern)) {
     const phrase = match[1];
     if (phrase !== undefined) {
@@ -234,8 +235,8 @@ export function buildFtsQuery(query: string): string {
       }
       continue;
     }
-    const raw = (match[2] ?? "").replace(/"/g, "");
-    if (raw.length > 0) {
+    const raw = match[2] ?? "";
+    if (/[\p{L}\p{N}\p{Co}]/u.test(raw)) {
       clauses.push(`"${raw}"`);
     }
   }
