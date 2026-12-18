@@ -76,6 +76,7 @@ interface SourceWord {
 interface TagntWord extends SourceWord {
   lemma: string;
   gloss?: string;
+  editions: string;
 }
 
 const BYZTXT_BOOKS: Record<string, string> = {
@@ -147,6 +148,7 @@ async function readTagnt(lemmaStrong: Map<string, string>): Promise<Map<string, 
         morph: normalizeTagntMorph(morph),
         lemma,
         gloss: cleanGloss(fields[2]),
+        editions: fields[5] ?? "",
       });
     }
   }
@@ -282,10 +284,7 @@ function pickAnalysis(analyses: FormAnalysis[], hint: TagntWord | undefined): Fo
 
 type TagSource = "rp2018" | "rp2018-form" | "tagnt" | "none";
 
-async function tagGreek() {
-  const translationPath = join(PARSED_DIR, "tcgnt.json");
-  const translation = JSON.parse(await readFile(translationPath, "utf8")) as ParsedTranslation;
-
+async function tagGreek(only?: string) {
   const [byz, tbesg, strongs] = await Promise.all([readByztxt(), readTbesg(), readStrongsGreek()]);
   const lemmaStrong = new Map<string, string>();
   for (const entry of tbesg.values()) {
@@ -295,132 +294,248 @@ async function tagGreek() {
   const tagnt = await readTagnt(lemmaStrong);
   const formIndex = buildFormIndex(byz);
 
-  const byChapter = new Map<string, number[]>();
-  translation.verses.forEach((verse, index) => push(byChapter, chapterKey(verse.book, verse.chapter), index));
-
-  const sourceCounts: Record<TagSource, number> = { rp2018: 0, "rp2018-form": 0, tagnt: 0, none: 0 };
-  const glossCounts = { contextual: 0, lexicon: 0, none: 0 };
-  const report: string[] = [];
   const occurrences = new Map<string, number>();
 
-  for (const [key, verseIndexes] of byChapter) {
-    const units: Unit[] = [];
-    const verseTokens = new Map<number, string[]>();
-    for (const verseIndex of verseIndexes) {
-      const tokens = tokenizeVerse(translation.verses[verseIndex]!.text);
-      verseTokens.set(verseIndex, tokens);
-      tokens.forEach((token, tokenIndex) => {
-        for (const surface of splitTokenWords(token)) {
-          units.push({ verseIndex, tokenIndex, surface, norm: normalizeWord(surface) });
+  if (!only || only === "tcgnt") {
+    const translationPath = join(PARSED_DIR, "tcgnt.json");
+    const translation = JSON.parse(await readFile(translationPath, "utf8")) as ParsedTranslation;
+    const byChapter = new Map<string, number[]>();
+    translation.verses.forEach((verse, index) => push(byChapter, chapterKey(verse.book, verse.chapter), index));
+
+    const sourceCounts: Record<TagSource, number> = { rp2018: 0, "rp2018-form": 0, tagnt: 0, none: 0 };
+    const glossCounts = { contextual: 0, lexicon: 0, none: 0 };
+    const report: string[] = [];
+
+    for (const [key, verseIndexes] of byChapter) {
+      const units: Unit[] = [];
+      const verseTokens = new Map<number, string[]>();
+      for (const verseIndex of verseIndexes) {
+        const tokens = tokenizeVerse(translation.verses[verseIndex]!.text);
+        verseTokens.set(verseIndex, tokens);
+        tokens.forEach((token, tokenIndex) => {
+          for (const surface of splitTokenWords(token)) {
+            units.push({ verseIndex, tokenIndex, surface, norm: normalizeWord(surface) });
+          }
+        });
+      }
+
+      const byzWords = byz.get(key) ?? [];
+      const tagntWords = tagnt.get(key) ?? [];
+      const norms = units.map((unit) => unit.norm);
+      const byzAlignment = alignSequences(norms, byzWords.map((word) => word.norm));
+      const tagntAlignment = alignSequences(norms, tagntWords.map((word) => word.norm));
+
+      const tagged: Array<{ part: WordPart; source: TagSource }> = units.map((unit, i) => {
+        const byzPair = byzAlignment[i]!;
+        const tagntPair = tagntAlignment[i]!;
+        const hint = tagntPair.index >= 0 ? tagntWords[tagntPair.index] : undefined;
+        const known = movableVariants(unit.norm).map((form) => formIndex.get(form)).find(Boolean);
+
+        let strong: string | undefined;
+        let morph: string | undefined;
+        let source: TagSource = "none";
+        if (byzPair.index >= 0) {
+          const word = byzWords[byzPair.index]!;
+          // A fuzzy pair (ἐπεκάλεσαν ~ ἐκάλεσαν) is trusted only if RP2018 never uses
+          // this exact form for a different word.
+          const trusted = byzPair.score >= MATCH_MOVABLE || !known || known.some((a) => a.strong === word.strong);
+          if (trusted) {
+            strong = word.strong;
+            morph = word.morph;
+            source = "rp2018";
+          }
         }
+        if (source === "none" && known) {
+          const analysis = pickAnalysis(known, hint);
+          strong = analysis.strong;
+          morph = analysis.morph;
+          source = "rp2018-form";
+        }
+        if (source === "none" && hint && tagntPair.score >= MATCH_FUZZY) {
+          strong = hint.strong;
+          morph = hint.morph;
+          source = "tagnt";
+        }
+
+        // Contextual gloss only when TAGNT's word is the same lemma we tagged.
+        let gloss: string | undefined;
+        if (hint && strong && (hint.strong === strong || lemmaStrong.get(normalizeWord(hint.lemma)) === strong)) {
+          gloss = hint.gloss;
+        }
+        if (gloss) glossCounts.contextual++;
+        else if (strong && tbesg.get(strong)?.gloss) {
+          gloss = tbesg.get(strong)!.gloss;
+          glossCounts.lexicon++;
+        } else glossCounts.none++;
+
+        const lemma = strong ? tbesg.get(strong)?.lemma ?? strongs.get(strong)?.lemma : undefined;
+        sourceCounts[source]++;
+        if (strong) occurrences.set(strong, (occurrences.get(strong) ?? 0) + 1);
+        return { part: compact({ surface: unit.surface, lemma, strong, morph, gloss }), source };
       });
+
+      for (const verseIndex of verseIndexes) {
+        const verse = translation.verses[verseIndex]!;
+        const tokens = verseTokens.get(verseIndex)!;
+        const words: VerseWord[] = tokens.map((surface, tokenIndex) => {
+          const parts = tagged.filter((_, i) => units[i]!.verseIndex === verseIndex && units[i]!.tokenIndex === tokenIndex);
+          if (parts.length === 1) return { ...parts[0]!.part, surface };
+          // Several words in one whitespace token: the first is the main word.
+          const { surface: _surface, ...main } = parts[0]?.part ?? { surface };
+          return compact({ surface, ...main, parts: parts.map((p) => p.part) });
+        });
+        verse.words = words;
+
+        const issues = tagged
+          .filter((_, i) => units[i]!.verseIndex === verseIndex)
+          .filter((t) => t.source !== "rp2018");
+        if (issues.length) {
+          report.push(
+            `${verse.book} ${verse.chapter}:${verse.verse}\t` +
+              issues.map((t) => `${t.part.surface}=${t.source === "none" ? "untagged" : `${t.part.strong ?? "?"}/${t.part.morph ?? "?"} (${t.source})`}`).join("; ")
+          );
+        }
+      }
     }
 
-    const byzWords = byz.get(key) ?? [];
-    const tagntWords = tagnt.get(key) ?? [];
-    const norms = units.map((unit) => unit.norm);
-    const byzAlignment = alignSequences(norms, byzWords.map((word) => word.norm));
-    const tagntAlignment = alignSequences(norms, tagntWords.map((word) => word.norm));
+    await writeFile(translationPath, JSON.stringify(translation, null, 2));
 
-    const tagged: Array<{ part: WordPart; source: TagSource }> = units.map((unit, i) => {
-      const byzPair = byzAlignment[i]!;
-      const tagntPair = tagntAlignment[i]!;
-      const hint = tagntPair.index >= 0 ? tagntWords[tagntPair.index] : undefined;
-      const known = movableVariants(unit.norm).map((form) => formIndex.get(form)).find(Boolean);
-
-      let strong: string | undefined;
-      let morph: string | undefined;
-      let source: TagSource = "none";
-      if (byzPair.index >= 0) {
-        const word = byzWords[byzPair.index]!;
-        // A fuzzy pair (ἐπεκάλεσαν ~ ἐκάλεσαν) is trusted only if RP2018 never uses
-        // this exact form for a different word.
-        const trusted = byzPair.score >= MATCH_MOVABLE || !known || known.some((a) => a.strong === word.strong);
-        if (trusted) {
-          strong = word.strong;
-          morph = word.morph;
-          source = "rp2018";
-        }
-      }
-      if (source === "none" && known) {
-        const analysis = pickAnalysis(known, hint);
-        strong = analysis.strong;
-        morph = analysis.morph;
-        source = "rp2018-form";
-      }
-      if (source === "none" && hint && tagntPair.score >= MATCH_FUZZY) {
-        strong = hint.strong;
-        morph = hint.morph;
-        source = "tagnt";
-      }
-
-      // Contextual gloss only when TAGNT's word is the same lemma we tagged.
-      let gloss: string | undefined;
-      if (hint && strong && (hint.strong === strong || lemmaStrong.get(normalizeWord(hint.lemma)) === strong)) {
-        gloss = hint.gloss;
-      }
-      if (gloss) glossCounts.contextual++;
-      else if (strong && tbesg.get(strong)?.gloss) {
-        gloss = tbesg.get(strong)!.gloss;
-        glossCounts.lexicon++;
-      } else glossCounts.none++;
-
-      const lemma = strong ? tbesg.get(strong)?.lemma ?? strongs.get(strong)?.lemma : undefined;
-      sourceCounts[source]++;
-      if (strong) occurrences.set(strong, (occurrences.get(strong) ?? 0) + 1);
-      return { part: compact({ surface: unit.surface, lemma, strong, morph, gloss }), source };
-    });
-
-    for (const verseIndex of verseIndexes) {
-      const verse = translation.verses[verseIndex]!;
-      const tokens = verseTokens.get(verseIndex)!;
-      const words: VerseWord[] = tokens.map((surface, tokenIndex) => {
-        const parts = tagged.filter((_, i) => units[i]!.verseIndex === verseIndex && units[i]!.tokenIndex === tokenIndex);
-        if (parts.length === 1) return { ...parts[0]!.part, surface };
-        // Several words in one whitespace token: the first is the main word.
-        const { surface: _surface, ...main } = parts[0]?.part ?? { surface };
-        return compact({ surface, ...main, parts: parts.map((p) => p.part) });
-      });
-      verse.words = words;
-
-      const issues = tagged
-        .filter((_, i) => units[i]!.verseIndex === verseIndex)
-        .filter((t) => t.source !== "rp2018");
-      if (issues.length) {
-        report.push(
-          `${verse.book} ${verse.chapter}:${verse.verse}\t` +
-            issues.map((t) => `${t.part.surface}=${t.source === "none" ? "untagged" : `${t.part.strong ?? "?"}/${t.part.morph ?? "?"} (${t.source})`}`).join("; ")
-        );
-      }
-    }
+    const total = Object.values(sourceCounts).reduce((a, b) => a + b, 0);
+    const summary = [
+      `tcgnt words: ${total}`,
+      `  tagged from aligned RP2018:      ${sourceCounts.rp2018}`,
+      `  tagged from RP2018 form index:   ${sourceCounts["rp2018-form"]}`,
+      `  tagged from TAGNT:               ${sourceCounts.tagnt}`,
+      `  untagged:                        ${sourceCounts.none}`,
+      `glosses: contextual ${glossCounts.contextual}, lexicon ${glossCounts.lexicon}, none ${glossCounts.none}`,
+      `verses where tcgnt departs from RP2018: ${report.length}`,
+    ];
+    await writeFile(
+      join(PARSED_DIR, "tcgnt-tagging-report.txt"),
+      [...summary, "", "Verse\tWords not tagged from the aligned RP2018 word (surface=strong/morph (source))", ...report].join("\n") + "\n"
+    );
+    console.log(summary.join("\n"));
   }
 
-  await writeFile(translationPath, JSON.stringify(translation, null, 2));
+  const sblIds = new Set<string>();
+  if (!only || only === "sblgnt") {
+    const sblPath = join(PARSED_DIR, "sblgnt.json");
+    const translation = JSON.parse(await readFile(sblPath, "utf8")) as ParsedTranslation;
+    const byChapter = new Map<string, number[]>();
+    translation.verses.forEach((verse, index) => push(byChapter, chapterKey(verse.book, verse.chapter), index));
+
+    const sourceCounts = { tagnt: 0, "rp2018-form": 0, none: 0 };
+    const glossCounts = { contextual: 0, lexicon: 0, none: 0 };
+    const report: string[] = [];
+
+    for (const [key, verseIndexes] of byChapter) {
+      const units: Unit[] = [];
+      const verseTokens = new Map<number, string[]>();
+      for (const verseIndex of verseIndexes) {
+        const tokens = tokenizeVerse(translation.verses[verseIndex]!.text);
+        verseTokens.set(verseIndex, tokens);
+        tokens.forEach((token, tokenIndex) => {
+          for (const surface of splitTokenWords(token)) {
+            units.push({ verseIndex, tokenIndex, surface, norm: normalizeWord(surface) });
+          }
+        });
+      }
+
+      const allTagnt = tagnt.get(key) ?? [];
+      const sblTagnt = allTagnt.filter((word) => /\bSBL\b/.test(word.editions));
+      const tagntWords = sblTagnt.length > 0 ? sblTagnt : allTagnt;
+      const norms = units.map((unit) => unit.norm);
+      const tagntAlignment = alignSequences(norms, tagntWords.map((word) => word.norm));
+
+      const tagged: Array<{ part: WordPart; source: "tagnt" | "rp2018-form" | "none" }> = units.map((unit, i) => {
+        const pair = tagntAlignment[i]!;
+        const word = pair.index >= 0 ? tagntWords[pair.index] : undefined;
+        const known = movableVariants(unit.norm).map((form) => formIndex.get(form)).find(Boolean);
+
+        let strong: string | undefined;
+        let morph: string | undefined;
+        let source: "tagnt" | "rp2018-form" | "none" = "none";
+        if (word && pair.score >= MATCH_FUZZY) {
+          strong = word.strong;
+          morph = word.morph;
+          source = "tagnt";
+        } else if (known) {
+          const analysis = pickAnalysis(known, word);
+          strong = analysis.strong;
+          morph = analysis.morph;
+          source = "rp2018-form";
+        }
+
+        let gloss: string | undefined;
+        if (word && strong && (word.strong === strong || lemmaStrong.get(normalizeWord(word.lemma)) === strong)) {
+          gloss = word.gloss;
+        }
+        if (gloss) glossCounts.contextual++;
+        else if (strong && tbesg.get(strong)?.gloss) {
+          gloss = tbesg.get(strong)!.gloss;
+          glossCounts.lexicon++;
+        } else glossCounts.none++;
+
+        const lemma = strong ? tbesg.get(strong)?.lemma ?? strongs.get(strong)?.lemma : undefined;
+        sourceCounts[source]++;
+        if (strong) {
+          sblIds.add(strong);
+          if (only === "sblgnt") occurrences.set(strong, (occurrences.get(strong) ?? 0) + 1);
+        }
+        return { part: compact({ surface: unit.surface, lemma, strong, morph, gloss }), source };
+      });
+
+      for (const verseIndex of verseIndexes) {
+        const verse = translation.verses[verseIndex]!;
+        const tokens = verseTokens.get(verseIndex)!;
+        const words: VerseWord[] = tokens.map((surface, tokenIndex) => {
+          const parts = tagged.filter((_, i) => units[i]!.verseIndex === verseIndex && units[i]!.tokenIndex === tokenIndex);
+          if (parts.length === 1) return { ...parts[0]!.part, surface };
+          const { surface: _surface, ...main } = parts[0]?.part ?? { surface };
+          return compact({ surface, ...main, parts: parts.map((p) => p.part) });
+        });
+        verse.words = words;
+
+        const issues = tagged
+          .filter((_, i) => units[i]!.verseIndex === verseIndex)
+          .filter((t) => t.source !== "tagnt");
+        if (issues.length) {
+          report.push(
+            `${verse.book} ${verse.chapter}:${verse.verse}\t` +
+              issues.map((t) => `${t.part.surface}=${t.source === "none" ? "untagged" : `${t.part.strong ?? "?"}/${t.part.morph ?? "?"} (${t.source})`}`).join("; ")
+          );
+        }
+      }
+    }
+
+    await writeFile(sblPath, JSON.stringify(translation, null, 2));
+
+    const total = sourceCounts.tagnt + sourceCounts["rp2018-form"] + sourceCounts.none;
+    const summary = [
+      "",
+      `sblgnt words: ${total}`,
+      `  tagged from aligned TAGNT (SBL): ${sourceCounts.tagnt}`,
+      `  tagged from RP2018 form index:   ${sourceCounts["rp2018-form"]}`,
+      `  untagged:                        ${sourceCounts.none}`,
+      `glosses: contextual ${glossCounts.contextual}, lexicon ${glossCounts.lexicon}, none ${glossCounts.none}`,
+      `verses with non-TAGNT words: ${report.length}`,
+    ];
+    await writeFile(
+      join(PARSED_DIR, "sblgnt-tagging-report.txt"),
+      [...summary.slice(1), "", "Verse\tWords not tagged from aligned TAGNT (surface=strong/morph (source))", ...report].join("\n") + "\n"
+    );
+    console.log(summary.join("\n"));
+  }
 
   // Lexicon: every Strong's-range entry, plus anything the tags point at.
   const ids = new Set<string>([...tbesg.keys()].filter((id) => lexiconNumber(id) <= 5624));
+  for (const id of sblIds) ids.add(id);
   const lexicon = await writeLexicon("grc", ids, occurrences, (id) => {
     const step = tbesg.get(id);
     const strong = strongs.get(id);
     return { ...step, lemma: step?.lemma ?? strong?.lemma, pronunciation: strong?.pronunciation, definition: strong?.definition };
   });
-
-  const total = Object.values(sourceCounts).reduce((a, b) => a + b, 0);
-  const summary = [
-    `tcgnt words: ${total}`,
-    `  tagged from aligned RP2018:      ${sourceCounts.rp2018}`,
-    `  tagged from RP2018 form index:   ${sourceCounts["rp2018-form"]}`,
-    `  tagged from TAGNT:               ${sourceCounts.tagnt}`,
-    `  untagged:                        ${sourceCounts.none}`,
-    `glosses: contextual ${glossCounts.contextual}, lexicon ${glossCounts.lexicon}, none ${glossCounts.none}`,
-    `verses where tcgnt departs from RP2018: ${report.length}`,
-    `lexicon entries: ${lexicon.length}`,
-  ];
-  await writeFile(
-    join(PARSED_DIR, "tcgnt-tagging-report.txt"),
-    [...summary, "", "Verse\tWords not tagged from the aligned RP2018 word (surface=strong/morph (source))", ...report].join("\n") + "\n"
-  );
-  console.log(summary.join("\n"));
+  console.log(`greek lexicon entries: ${lexicon.length}`);
 }
 
 const lexiconNumber = (id: string) => Number.parseInt(id.slice(1), 10);
@@ -748,7 +863,7 @@ async function main() {
   console.log("Word tagger");
   console.log("===========\n");
   const only = process.argv.find((arg) => arg.startsWith("--only="))?.slice("--only=".length);
-  if (!only || only === "tcgnt") await tagGreek();
+  if (!only || only === "tcgnt" || only === "sblgnt") await tagGreek(only);
   if (!only || only === "wlc") {
     console.log("");
     await tagHebrew();

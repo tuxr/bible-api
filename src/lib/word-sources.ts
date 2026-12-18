@@ -67,6 +67,7 @@ const LEXICON_ATTRIBUTION: Record<string, Attribution[]> = {
 /** Sources behind the `words` tags of each tagged translation (lexicon sources included). */
 const WORD_ATTRIBUTION: Record<string, Attribution[]> = {
   tcgnt: [SOURCES.byztxt, SOURCES.tagnt, ...LEXICON_ATTRIBUTION.G!],
+  sblgnt: [SOURCES.tagnt, ...LEXICON_ATTRIBUTION.G!],
   wlc: [SOURCES.oshb, SOURCES.tahot, ...LEXICON_ATTRIBUTION.H!],
 };
 

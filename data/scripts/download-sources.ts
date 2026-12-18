@@ -19,8 +19,8 @@ import {
 const refresh = process.argv.includes("--refresh");
 
 // Word-tagging sources, pinned to commits so a re-import is reproducible.
-const STEPBIBLE = "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/b99716b0cddb648ddb95cc786a197180f2f97d48";
-const BYZTXT = "https://raw.githubusercontent.com/byztxt/byzantine-majority-text/27a45ff1b7be6c17ccbfeac414f3f55732ae8e28";
+const STEPBIBLE = "https://raw.githubusercontent.com/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c";
+const BYZTXT = "https://raw.githubusercontent.com/byztxt/byzantine-majority-text/ec71074459e13b7ef9c3831fcc804d5e364f2dfc";
 const STRONGS = "https://raw.githubusercontent.com/openscriptures/strongs/0acd2f251c2d35ff8db2dece4e0593979d3ac223";
 const BYZTXT_BOOKS = [
   "MAT", "MAR", "LUK", "JOH", "ACT", "ROM", "1CO", "2CO", "GAL", "EPH", "PHP", "COL", "1TH", "2TH",
@@ -32,7 +32,7 @@ const WORD_SOURCES_DIR = join(SOURCES_DIR, "words");
 const WORD_SOURCES: Array<{ filename: string; url: string }> = [
   ...BYZTXT_BOOKS.map((book) => ({
     filename: `byztxt-${book}.csv`,
-    url: `${BYZTXT}/csv-unicode/strongs/with-parsing/${book}.csv`,
+    url: `${BYZTXT}/editions/rp2018-2023/csv/strongs/with-parsing/${book}.csv`,
   })),
   ...["Mat-Jhn", "Act-Rev"].map((range) => ({
     filename: `TAGNT-${range}.txt`,

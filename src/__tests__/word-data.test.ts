@@ -116,3 +116,20 @@ describe.skipIf(!hasLocalWords("wlc"))("wlc word tags (local D1)", () => {
     expect(first!.parts!.map((part) => part.strong)).toEqual(["H9003", "H7225"]);
   });
 });
+
+describe.skipIf(!hasLocalWords("sblgnt"))("sblgnt word tags (local D1)", () => {
+  it("has one matching entry per token in every NT verse", () => {
+    expect(mismatches("sblgnt")).toEqual([]);
+  });
+
+  it("tags John 1:1 and Luke 9:31", () => {
+    const john11 = verseWords("sblgnt", "JHN", 1, 1);
+    expect(john11).toHaveLength(17);
+    expect(tag(john11, "ἦν")).toEqual(["G1510 V-IAI-3S", "G1510 V-IAI-3S", "G1510 V-IAI-3S"]);
+    expect(tag(john11, "λόγος")).toEqual(["G3056 N-NSM", "G3056 N-NSM", "G3056 N-NSM"]);
+
+    const luke931 = verseWords("sblgnt", "LUK", 9, 31);
+    expect(tag(luke931, "ἔξοδον")).toEqual(["G1841 N-ASF"]);
+    expect(tag(luke931, "ὀφθέντες")).toEqual(["G3708 V-APP-NPM"]);
+  });
+});
