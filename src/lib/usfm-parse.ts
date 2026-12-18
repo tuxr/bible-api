@@ -43,16 +43,17 @@ export interface UsfmParseOptions {
 
 /**
  * bsb2usfm, which builds the BSB's USFM from Bible Hub's tables, leaves typesetting artifacts the
- * publisher's own text (bereanbible.com/bsb.txt) does not have: spaced em dashes, a "[’’]" closing
- * a speech, bracketed supplied words, stray spaces inside parentheses and before closing quotes,
- * and after opening ones, "..." before a number or a closing parenthesis, a stray "vvv", a footnote
- * set against the next word, and the typo "evenif" (Jeremiah 22:24). Checked on 2026-10-17: with this repair every verse equals bsb.txt, except the Psalm
- * titles bsb.txt carries in verse 1 and this API leaves out.
+ * publisher's own text (bereanbible.com/bsb.txt) does not have: spaced em dashes, a "[’’]" or bare
+ * "’’" closing a speech, bracketed supplied words, stray spaces inside parentheses and before closing
+ * quotes, and after opening ones, "..." before a number or a closing parenthesis, a stray "vvv", a
+ * footnote set against the next word, and the typo "evenif" (Jeremiah 22:24). Checked on 2026-10-17
+ * and 2026-12-18: with this repair every verse equals bsb.txt, except the Psalm titles bsb.txt
+ * carries in verse 1 and this API leaves out.
  */
 export function bsbUsfmCleanup(text: string): string {
   return text
     .replace(/\s*—\s*/g, "—")
-    .replace(/\[’’\]/g, "")
+    .replace(/\[’’\]|’’/g, "")
     .replace(/[[\]]/g, "")
     .replace(/\bvvv /g, "")
     .replace(/\.\.\.\s*(?=\d|\))/g, (dots, offset: number, whole: string) => (whole[offset + dots.length] === ")" ? "" : " "))
