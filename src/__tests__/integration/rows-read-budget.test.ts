@@ -21,15 +21,17 @@ const MAX_ROWS_PER_REQUEST = 5000;
 // Index bookkeeping and the translation lookup cost a few rows beyond what is returned.
 const SLACK = 5;
 
-/** Wrap a D1 binding so every statement adds its `meta.rows_read` to a running total. */
+/** Wrap a D1 binding (and any session it opens) so every statement adds its `meta.rows_read`. */
 function meteredDb(db: D1Database) {
   const meter = { rowsRead: 0, statements: [] as { sql: string; rowsRead: number }[] };
+  const sqlByStatement = new WeakMap<D1PreparedStatement, string>();
+  const rawByProxy = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
   const record = (sql: string, rowsRead = 0) => {
     meter.rowsRead += rowsRead;
     meter.statements.push({ sql, rowsRead });
   };
-  const wrap = (statement: D1PreparedStatement, sql: string): D1PreparedStatement =>
-    new Proxy(statement, {
+  const wrap = (statement: D1PreparedStatement, sql: string): D1PreparedStatement => {
+    const proxied = new Proxy(statement, {
       get(target, prop) {
         if (prop === "bind") return (...values: unknown[]) => wrap(target.bind(...values), sql);
         if (prop === "all" || prop === "run") {
@@ -51,13 +53,39 @@ function meteredDb(db: D1Database) {
         return Reflect.get(target, prop);
       },
     });
-  const metered = new Proxy(db, {
-    get(target, prop) {
-      if (prop === "prepare") return (sql: string) => wrap(target.prepare(sql), sql);
-      return Reflect.get(target, prop);
-    },
-  });
-  return { db: metered, meter };
+    sqlByStatement.set(proxied, sql);
+    rawByProxy.set(proxied, statement);
+    return proxied;
+  };
+  const wrapQueryable = <T extends object>(targetObj: T): T =>
+    new Proxy(targetObj, {
+      get(target, prop) {
+        if (prop === "prepare") {
+          return (sql: string) =>
+            wrap((target as unknown as D1Database).prepare(sql), sql);
+        }
+        if (prop === "batch") {
+          return async (statements: D1PreparedStatement[]) => {
+            const rawStatements = statements.map((stmt) => rawByProxy.get(stmt) ?? stmt);
+            const results = await (target as unknown as D1Database).batch(rawStatements);
+            results.forEach((result, index) => {
+              record(sqlByStatement.get(statements[index]!) ?? "<batch>", result.meta?.rows_read);
+            });
+            return results;
+          };
+        }
+        if (prop === "withSession") {
+          return (...args: unknown[]) => {
+            const session = (
+              target as unknown as { withSession: (...a: unknown[]) => object }
+            ).withSession(...args);
+            return wrapQueryable(session);
+          };
+        }
+        return Reflect.get(target, prop);
+      },
+    });
+  return { db: wrapQueryable(db), meter };
 }
 
 async function measure(path: string) {

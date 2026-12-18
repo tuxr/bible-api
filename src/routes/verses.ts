@@ -57,14 +57,17 @@ verses.get("/:reference", async (c) => {
         name: translation.name,
         language: translation.language,
       },
-      verses: allVerseRows.map((v) => ({
-        book: v.book_id,
-        book_name: getBookName(v.book_id),
-        chapter: v.chapter,
-        verse: v.verse,
-        text: v.text,
-        ...(includeSegments && parseStoredSegments(v.segments) ? { segments: parseStoredSegments(v.segments) } : {}),
-      })),
+      verses: allVerseRows.map((v) => {
+        const segments = includeSegments ? parseStoredSegments(v.segments) : undefined;
+        return {
+          book: v.book_id,
+          book_name: getBookName(v.book_id),
+          chapter: v.chapter,
+          verse: v.verse,
+          text: v.text,
+          ...(segments ? { segments } : {}),
+        };
+      }),
       text: allVerseRows.map((v) => v.text).join(" "),
     };
 
@@ -96,14 +99,17 @@ verses.get("/:reference", async (c) => {
       name: translation.name,
       language: translation.language,
     },
-    verses: verseRows.map((v) => ({
-      book: v.book_id,
-      book_name: getBookName(v.book_id),
-      chapter: v.chapter,
-      verse: v.verse,
-      text: v.text,
-      ...(includeSegments && parseStoredSegments(v.segments) ? { segments: parseStoredSegments(v.segments) } : {}),
-    })),
+    verses: verseRows.map((v) => {
+      const segments = includeSegments ? parseStoredSegments(v.segments) : undefined;
+      return {
+        book: v.book_id,
+        book_name: getBookName(v.book_id),
+        chapter: v.chapter,
+        verse: v.verse,
+        text: v.text,
+        ...(segments ? { segments } : {}),
+      };
+    }),
     text: verseRows.map((v) => v.text).join(" "),
   };
 

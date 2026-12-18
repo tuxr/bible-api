@@ -21,6 +21,36 @@ export type DbResult<T> =
  */
 const VERSE_COLUMNS = "id, translation_id, book_id, chapter, verse, text, segments";
 
+type D1Queryable = Pick<D1Database, "prepare"> & {
+  batch?: D1Database["batch"];
+};
+
+type SessionableD1 = D1Database & {
+  withSession?: (constraintOrBookmark?: string) => D1Queryable;
+};
+
+/**
+ * Open a read-only D1 session (`first-unconstrained`) so queries route to the nearest global
+ * read replica when D1 Read Replication is enabled. Falls back to `db` directly for test mocks.
+ */
+export function readDb(db: D1Database): D1Queryable {
+  const sessionable = db as SessionableD1;
+  return typeof sessionable.withSession === "function"
+    ? sessionable.withSession("first-unconstrained")
+    : db;
+}
+
+const ISOLATE_CACHE_TTL_MS = 60 * 60 * 1000;
+
+interface TranslationsCacheEntry {
+  list: TranslationRow[];
+  byId: Map<string, TranslationRow>;
+  at: number;
+}
+
+const translationsCache = new WeakMap<D1Database, TranslationsCacheEntry>();
+const randomCountCache = new WeakMap<D1Database, Map<string, { count: number; at: number }>>();
+
 type VerseQueryParts = {
   whereClause: string;
   params: (string | number)[];
@@ -118,7 +148,7 @@ export async function getVerses(
   `;
 
   try {
-    const result = await db.prepare(query).bind(...params).all<VerseRow>();
+    const result = await readDb(db).prepare(query).bind(...params).all<VerseRow>();
     return { success: true, data: result.results ?? [] };
   } catch (err) {
     console.error("Database error in getVerses:", err);
@@ -167,7 +197,7 @@ export async function getVersesForMultipleReferences(
   `;
 
   try {
-    const result = await db.prepare(query).bind(...params).all<VerseRowWithRefIndex>();
+    const result = await readDb(db).prepare(query).bind(...params).all<VerseRowWithRefIndex>();
     const data: VerseRow[] = (result.results ?? []).map(({ ref_index: _refIndex, ...verse }) => verse);
     return { success: true, data };
   } catch (err) {
@@ -263,7 +293,7 @@ export async function searchVerses(
     FROM (SELECT 1 FROM verses_search WHERE ${inScope} LIMIT ?6)
   `;
 
-  // Decode each key back to its verse: book by order (idx_books_order), then idx_verses_lookup.
+  // Decode each key back to its verse: book by order (idx_books_order), then UNIQUE autoindex.
   const searchQuery = `${scope},
     page AS (
       SELECT rowid AS k FROM verses_search WHERE ${inScope}
@@ -278,16 +308,27 @@ export async function searchVerses(
   `;
 
   try {
-    const [countResult, result] = await Promise.all([
-      db
-        .prepare(countQuery)
-        .bind(...params, SEARCH_RESULT_WINDOW + 1)
-        .first<{ total_count: number }>(),
-      db.prepare(searchQuery).bind(...params, limit, offset).all<VerseRow>(),
-    ]);
+    const session = readDb(db);
+    const countStmt = session.prepare(countQuery).bind(...params, SEARCH_RESULT_WINDOW + 1);
+    const searchStmt = session.prepare(searchQuery).bind(...params, limit, offset);
 
-    const counted = Number(countResult?.total_count ?? 0);
-    const results = result.results ?? [];
+    let counted: number;
+    let results: VerseRow[];
+
+    if (typeof session.batch === "function") {
+      // Single D1 round-trip for both statements.
+      const [countRes, searchRes] = await session.batch([countStmt, searchStmt]);
+      const countRow = (countRes?.results as Array<{ total_count: number }> | undefined)?.[0];
+      counted = Number(countRow?.total_count ?? 0);
+      results = (searchRes?.results as VerseRow[] | undefined) ?? [];
+    } else {
+      const [countResult, result] = await Promise.all([
+        countStmt.first<{ total_count: number }>(),
+        searchStmt.all<VerseRow>(),
+      ]);
+      counted = Number(countResult?.total_count ?? 0);
+      results = result.results ?? [];
+    }
 
     return {
       success: true,
@@ -303,15 +344,27 @@ export async function searchVerses(
   }
 }
 
-/**
- * Get all translations
- */
-export async function getTranslations(db: D1Database): Promise<DbResult<TranslationRow[]>> {
+async function loadTranslationsCached(db: D1Database): Promise<DbResult<TranslationsCacheEntry>> {
+  const cached = translationsCache.get(db);
+  const now = Date.now();
+  if (cached && now - cached.at < ISOLATE_CACHE_TTL_MS) {
+    return { success: true, data: cached };
+  }
+
   try {
-    const result = await db
+    const result = await readDb(db)
       .prepare("SELECT * FROM translations ORDER BY id")
       .all<TranslationRow>();
-    return { success: true, data: result.results ?? [] };
+    const list = result.results ?? [];
+    const entry: TranslationsCacheEntry = {
+      list,
+      byId: new Map(list.map((row) => [row.id, row])),
+      at: now,
+    };
+    if (list.length > 0) {
+      translationsCache.set(db, entry);
+    }
+    return { success: true, data: entry };
   } catch (err) {
     console.error("Database error in getTranslations:", err);
     return { success: false, error: "Database query failed" };
@@ -319,28 +372,31 @@ export async function getTranslations(db: D1Database): Promise<DbResult<Translat
 }
 
 /**
- * Get a single translation
+ * Get all translations (cached per isolate for 1 hour; the table only changes on re-seed).
+ */
+export async function getTranslations(db: D1Database): Promise<DbResult<TranslationRow[]>> {
+  const loaded = await loadTranslationsCached(db);
+  if (!loaded.success) return loaded;
+  return { success: true, data: loaded.data.list };
+}
+
+/**
+ * Get a single translation. Reads from the per-isolate translations cache to avoid an extra
+ * sequential D1 round-trip on every chapter, verse, search, and random request.
  */
 export async function getTranslation(
   db: D1Database,
   id: string
 ): Promise<DbResult<TranslationRow | null>> {
-  try {
-    const result = await db
-      .prepare("SELECT * FROM translations WHERE id = ?")
-      .bind(id)
-      .first<TranslationRow>();
-    return { success: true, data: result ?? null };
-  } catch (err) {
-    console.error("Database error in getTranslation:", err);
-    return { success: false, error: "Database query failed" };
-  }
+  const loaded = await loadTranslationsCached(db);
+  if (!loaded.success) return loaded;
+  return { success: true, data: loaded.data.byId.get(id) ?? null };
 }
 
 /**
  * Build shared FROM/WHERE clause for random verse queries.
  * JOIN books only when filtering by testament; book_id filters use verses alone.
- * Testament queries rely on idx_verses_translation + idx_books_testament (adequate at current scale).
+ * Testament queries rely on the UNIQUE(translation_id, ...) autoindex + idx_books_testament_order.
  * Assumes referential integrity (verses.book_id always references books.id); unfiltered and
  * book-only queries skip the JOIN intentionally for performance — orphan verses are not excluded.
  */
@@ -380,13 +436,13 @@ function buildRandomVerseFilter(
 
 /**
  * Get a random verse with optional filters.
- * Uses COUNT + random OFFSET instead of ORDER BY RANDOM() to avoid full table scans.
+ * Uses cached COUNT + random OFFSET instead of ORDER BY RANDOM() to avoid full table scans.
  *
  * Tradeoffs:
+ * - Scope counts are cached per isolate (1 hour) since scripture is read-only at request time,
+ *   eliminating the repeated COUNT(*) scan on warm isolates.
  * - OFFSET cost is O(offset) per request; ID-range sampling was rejected because sparse IDs
  *   and partial filters would bias selection away from uniform distribution.
- * - COUNT and SELECT are not atomic; concurrent writes between queries could yield null despite
- *   count > 0. Accepted for this read-only dataset (route returns 404 in that rare case).
  */
 export async function getRandomVerse(
   db: D1Database,
@@ -397,14 +453,33 @@ export async function getRandomVerse(
   }
 ): Promise<DbResult<VerseRow | null>> {
   const { fromWhere, params } = buildRandomVerseFilter(translationId, options);
+  const scopeKey = `${translationId}:${options?.bookId ?? ""}:${options?.testament ?? ""}`;
 
   try {
-    const countRow = await db
-      .prepare(`SELECT COUNT(*) as count ${fromWhere}`)
-      .bind(...params)
-      .first<{ count: number }>();
+    const session = readDb(db);
+    let countsByScope = randomCountCache.get(db);
+    const now = Date.now();
+    const cached = countsByScope?.get(scopeKey);
+    let count: number;
 
-    const count = Number(countRow?.count ?? 0);
+    if (cached && now - cached.at < ISOLATE_CACHE_TTL_MS) {
+      count = cached.count;
+    } else {
+      const countRow = await session
+        .prepare(`SELECT COUNT(*) as count ${fromWhere}`)
+        .bind(...params)
+        .first<{ count: number }>();
+
+      count = Number(countRow?.count ?? 0);
+      if (Number.isFinite(count) && count > 0) {
+        if (!countsByScope) {
+          countsByScope = new Map();
+          randomCountCache.set(db, countsByScope);
+        }
+        countsByScope.set(scopeKey, { count, at: now });
+      }
+    }
+
     if (!Number.isFinite(count) || count <= 0) {
       return { success: true, data: null };
     }
@@ -412,7 +487,7 @@ export async function getRandomVerse(
     const offset = Math.floor(Math.random() * count);
 
     // ORDER BY v.id ensures deterministic row order for uniform OFFSET-based selection.
-    const result = await db
+    const result = await session
       .prepare(`SELECT ${VERSE_COLUMNS.split(", ").map((column) => `v.${column}`).join(", ")} ${fromWhere} ORDER BY v.id LIMIT 1 OFFSET ?`)
       .bind(...params, offset)
       .first<VerseRow>();
@@ -449,7 +524,7 @@ export async function getChapterVerses(
     ORDER BY verse
   `;
   try {
-    const result = await db.prepare(query).bind(translationId, bookId, chapter).all<VerseRow>();
+    const result = await readDb(db).prepare(query).bind(translationId, bookId, chapter).all<VerseRow>();
     return { success: true, data: result.results ?? [] };
   } catch (err) {
     console.error("Database error in getChapterVerses:", err);
@@ -469,7 +544,7 @@ export async function getLexiconEntries(
     return { success: true, data: new Map() };
   }
   try {
-    const result = await db
+    const result = await readDb(db)
       .prepare("SELECT id, entry FROM lexicon WHERE id IN (SELECT value FROM json_each(?))")
       .bind(JSON.stringify(ids))
       .all<{ id: string; entry: string }>();

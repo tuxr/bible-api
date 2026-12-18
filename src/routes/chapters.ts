@@ -108,11 +108,12 @@ chapters.get("/:book/:chapter", async (c) => {
       language: translation.language,
     },
     verses: verseRows.map((v) => {
+      const segments = includeSegments ? parseStoredSegments(v.segments) : undefined;
       const layout = includeLayout ? parseStoredLayout(v.layout, v.text) : undefined;
       return {
         verse: v.verse,
         text: v.text,
-        ...(includeSegments && parseStoredSegments(v.segments) ? { segments: parseStoredSegments(v.segments) } : {}),
+        ...(segments ? { segments } : {}),
         ...(wordsByVerse.has(v.verse) ? { words: wordsByVerse.get(v.verse) } : {}),
         ...(layout ? { layout } : {}),
       };
