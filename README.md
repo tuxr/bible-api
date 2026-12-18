@@ -6,9 +6,9 @@ A self-hosted Bible API built on Cloudflare Workers with D1 (SQLite + FTS5). Sup
 
 - **Documentation:** https://tuxr.github.io/bible-api
 - **Wiki:** https://github.com/tuxr/bible-api/wiki (architecture, data pipeline, adding translations)
-- **Public apps powered by this API:** [Bible Web](https://bible.dws-cloud.com) and [Bible MCP](https://tuxr.github.io/bible-mcp)
+- **Public apps powered by this API:** [Dawnline Bible](https://bible.dws-cloud.com) and [Bible MCP](https://tuxr.github.io/bible-mcp)
 
-> **Self-hosted / Private by default:** The author's production Worker runs privately behind Cloudflare Service Bindings (`workers_dev = false`, `preview_urls = false`, no public hostname) to serve Bible Web and Bible MCP. To call the REST API directly, [deploy your own instance](#deploy-your-own) on Cloudflare Workers + D1.
+> **Self-hosted / Private by default:** The author's production Worker runs privately behind Cloudflare Service Bindings (`workers_dev = false`, `preview_urls = false`, no public hostname) to serve Dawnline Bible and Bible MCP. To call the REST API directly, [deploy your own instance](#deploy-your-own) on Cloudflare Workers + D1.
 
 ```bash
 # Example against your own deployment
