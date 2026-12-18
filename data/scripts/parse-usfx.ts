@@ -100,6 +100,11 @@ async function main() {
       zipFile.toLowerCase().includes("tcgnt")
     ) {
       translationId = "tcgnt";
+    } else if (
+      zipFile.toLowerCase().includes("grcsbl") ||
+      zipFile.toLowerCase().includes("sblgnt")
+    ) {
+      translationId = "sblgnt";
     } else if (zipFile.toLowerCase().includes("engbsb") || zipFile === "bsb_usfm.zip") {
       translationId = "bsb";
     } else {
@@ -126,6 +131,9 @@ async function main() {
         result.language = "he";
       } else if (translationId === "tcgnt") {
         result.name = "Text-Critical Greek New Testament";
+        result.language = "grc";
+      } else if (translationId === "sblgnt") {
+        result.name = "SBL Greek New Testament";
         result.language = "grc";
       } else if (translationId === "bsb") {
         result.name = "Berean Standard Bible";

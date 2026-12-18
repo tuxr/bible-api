@@ -220,3 +220,12 @@ describe("strongsHebrewDefinition", () => {
     );
   });
 });
+
+describe("normalizeWord", () => {
+  it("strips elision marks including U+02BC modifier-letter apostrophe used by SBLGNT", () => {
+    expect(normalizeWord("κατʼ")).toBe("κατ");
+    expect(normalizeWord("κατ᾽")).toBe("κατ");
+    expect(normalizeWord("Μεθʼ")).toBe("μεθ");
+    expect(normalizeWord("ἀλλʼ")).toBe("αλλ");
+  });
+});

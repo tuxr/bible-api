@@ -34,4 +34,11 @@ export const TRANSLATION_META: Record<string, { name: string; language: string; 
     description:
       "Robinson–Pierpont Byzantine Textform 2018 (eBible TCGNT). Public domain. New Testament only. Names of the present editors and this title retained for responsibility.",
   },
+  sblgnt: {
+    name: "SBL Greek New Testament",
+    language: "grc",
+    license: "CC BY 4.0",
+    description:
+      "The Greek New Testament: SBL Edition (ed. Michael W. Holmes, Society of Biblical Literature and Logos Bible Software, CC BY 4.0). Critical Text; New Testament only.",
+  },
 };

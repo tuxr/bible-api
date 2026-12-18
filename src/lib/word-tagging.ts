@@ -84,7 +84,7 @@ export function normalizeWord(word: string): string {
     .replace(/\p{M}+/gu, "")
     .toLowerCase()
     .replace(/ς/g, "σ")
-    .replace(/[^\p{L}]/gu, "");
+    .replace(new RegExp(`[${ELISION}]|[^\\p{L}]`, "gu"), "");
 }
 
 function levenshtein(a: string, b: string, max: number): number {
