@@ -41,12 +41,12 @@ The translation row is written before the verses, so a seed that fails partway a
 After the merge deploys:
 
 ```bash
-curl -s "https://bible-api.dws-cloud.com/v1/translations"
-curl -s "https://bible-api.dws-cloud.com/v1/verses/John%203:16?translation=bsb"
-curl -s "https://bible-api.dws-cloud.com/v1/search?q=shepherd&translation=bsb"
+curl -s "https://<your-worker-url>/v1/translations"
+curl -s "https://<your-worker-url>/v1/verses/John%203:16?translation=bsb"
+curl -s "https://<your-worker-url>/v1/search?q=shepherd&translation=bsb"
 curl -s -o /dev/null -w "%{http_code}\n" \
-  "https://bible-api.dws-cloud.com/v1/verses/Tobit%201:1?translation=bsb"
-curl -s "https://bible-api.dws-cloud.com/v1/verses/John%203:16"
+  "https://<your-worker-url>/v1/verses/Tobit%201:1?translation=bsb"
+curl -s "https://<your-worker-url>/v1/verses/John%203:16"
 ```
 
 Success: `bsb` is listed with revision `2026-10-13`, John 3:16 reads "For God so loved the world that He gave His one and only Son…", search returns BSB verses, Tobit returns 404, and the default (`web`) is unchanged.

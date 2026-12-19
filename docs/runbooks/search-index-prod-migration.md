@@ -102,9 +102,9 @@ Merge the PR that switches `searchVerses` to `verses_search`. `main` auto-deploy
 ## Step 4: verify on the live API
 
 ```bash
-curl -s 'https://bible-api.dws-cloud.com/v1/search?q=love&translation=web' | jq '{total, total_capped, first: .results[0].reference}'
-curl -s 'https://bible-api.dws-cloud.com/v1/search?q=the&translation=web' | jq '{total, total_capped}'
-curl -s 'https://bible-api.dws-cloud.com/v1/search?q=light&translation=web&book=JHN' | jq '.total'
+curl -s 'https://<your-worker-url>/v1/search?q=love&translation=web' | jq '{total, total_capped, first: .results[0].reference}'
+curl -s 'https://<your-worker-url>/v1/search?q=the&translation=web' | jq '{total, total_capped}'
+curl -s 'https://<your-worker-url>/v1/search?q=light&translation=web&book=JHN' | jq '.total'
 ```
 
 Expected:

@@ -145,17 +145,17 @@ npx wrangler d1 execute bible-db --remote \
 
 ```bash
 # Pointed Hebrew display text for Genesis 1:1
-curl -s "https://bible-api.dws-cloud.com/v1/verses/Genesis%201:1?translation=wlc"
+curl -s "https://<your-worker-url>/v1/verses/Genesis%201:1?translation=wlc"
 
 # Hebrew search returns Genesis 1:1
-curl -s "https://bible-api.dws-cloud.com/v1/search?q=%D7%91%D7%A8%D7%90%D7%A9%D7%99%D7%AA&translation=wlc"
+curl -s "https://<your-worker-url>/v1/search?q=%D7%91%D7%A8%D7%90%D7%A9%D7%99%D7%AA&translation=wlc"
 
 # NT book is 404 under WLC (OT-only)
 curl -s -o /dev/null -w "%{http_code}\n" \
-  "https://bible-api.dws-cloud.com/v1/verses/John%203:16?translation=wlc"   # expect 404
+  "https://<your-worker-url>/v1/verses/John%203:16?translation=wlc"   # expect 404
 
 # Regression: English search still works
-curl -s "https://bible-api.dws-cloud.com/v1/search?q=love&translation=web"
+curl -s "https://<your-worker-url>/v1/search?q=love&translation=web"
 ```
 
 **Done when:** WLC count ≈ 23,213, Hebrew FTS returns ≥ 1, the WLC verse curl
