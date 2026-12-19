@@ -35,6 +35,8 @@ function getDb(): DatabaseSync | undefined {
   const path = resolveLocalD1Path();
   if (!path) return undefined;
   db = new DatabaseSync(path, { readOnly: true });
+  // The final Wrangler writer may still be recovering its WAL when CI opens the file.
+  db.exec("PRAGMA busy_timeout = 5000");
   return db;
 }
 

@@ -21,6 +21,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: "node",
+          // The anchor and word suites share the same freshly seeded SQLite file.
+          fileParallelism: false,
           include: ["src/__tests__/versification.test.ts", "src/__tests__/word-data.test.ts", "src/__tests__/sources-lock.test.ts"],
           environment: "node",
           execArgv: ["--experimental-sqlite"],

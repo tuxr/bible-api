@@ -8,6 +8,20 @@ import { SEARCH_IDS, SEARCH_INDEX_DDL } from "../../lib/search-index.js";
 import { lexiconFixtures, tcgntJohn316Words, wlcGenesis11Words } from "./word-fixtures.js";
 
 const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS cross_references (
+    from_book_id TEXT NOT NULL,
+    from_chapter INTEGER NOT NULL,
+    from_verse INTEGER NOT NULL,
+    to_book_id TEXT NOT NULL,
+    to_chapter INTEGER NOT NULL,
+    to_verse_start INTEGER NOT NULL,
+    to_verse_end INTEGER NOT NULL,
+    votes INTEGER NOT NULL,
+    PRIMARY KEY (from_book_id, from_chapter, from_verse, to_book_id, to_chapter, to_verse_start, to_verse_end)
+)`,
+  `CREATE INDEX IF NOT EXISTS idx_cross_refs_from
+    ON cross_references (from_book_id, from_chapter, from_verse, votes DESC)`,
+
   `CREATE TABLE IF NOT EXISTS translations (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

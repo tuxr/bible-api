@@ -41,6 +41,7 @@ export interface LockedText {
 }
 
 export interface SourcesLock {
+  crossReferences: {url:string;sha256:string};
   texts: Record<string, LockedText>;
 }
 

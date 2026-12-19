@@ -126,7 +126,7 @@ async function main() {
   // --only <ids>: seed just these translations, so adding one doesn't re-insert every other.
   const onlyAt = process.argv.indexOf("--only");
   const only = onlyAt === -1 ? undefined : (process.argv[onlyAt + 1] ?? "").split(",").filter(Boolean);
-  const jsonFiles = files.filter((f) => f.endsWith(".json") && (!only || only.includes(f.replace(".json", ""))));
+  const jsonFiles = files.filter((f) => f !== "cross-references.json" && f.endsWith(".json") && (!only || only.includes(f.replace(".json", ""))));
   if (jsonFiles.length === 0 || (only && jsonFiles.length !== only.length)) {
     console.error(only ? `Not every translation in --only ${only.join(",")} is in data/parsed/` : "No JSON files found in data/parsed/");
     process.exit(1);

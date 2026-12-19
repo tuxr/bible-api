@@ -81,7 +81,7 @@ CREATE TABLE lexicon (
 async function readParsedTranslations(): Promise<ParsedTranslation[]> {
   let files: string[];
   try {
-    files = (await readdir(PARSED_DIR)).filter((f) => f.endsWith(".json")).sort();
+    files = (await readdir(PARSED_DIR)).filter((f) => f !== "cross-references.json" && f.endsWith(".json")).sort();
   } catch {
     throw new Error("No parsed files found. Run 'npm run data:parse' and 'npm run data:tag' first.");
   }
