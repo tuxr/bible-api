@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { setupTestDatabase } from "../helpers/test-db.js";
-import { searchVerses } from "../../lib/db.js";
+import { buildFtsQuery, searchVerses } from "../../lib/db.js";
 import { ALL_BOOKS, testamentsAreAdjacent } from "../../lib/books-data.js";
 import { KEY_BOOK, KEY_TRANSLATION, SEARCH_IDS } from "../../lib/search-index.js";
 
@@ -79,6 +79,35 @@ describe("verses_search triggers", () => {
     expect(await books({ testament: ["NT", "AP"] })).toEqual(["JHN", "TOB"]);
     expect(await books({ testament: ["AP"] })).toEqual(["TOB"]);
     expect((await search("keyedcanon", "web", { testament: ["OT", "NT"] })).total).toBe(2);
+  });
+
+  it("matches exact adjacent phrases when quoted and preserves AND semantics when unquoted", async () => {
+    await insertVerse("web", "JHN", 4, 10, "He would have given you living water.");
+    await insertVerse("web", "JHN", 4, 11, "This water is for the living.");
+
+    expect(buildFtsQuery("living water")).toBe('"living" "water"');
+    expect(buildFtsQuery('"living water"')).toBe('"living water"');
+    expect(buildFtsQuery('“living water” Jesus')).toBe('"living water" "Jesus"');
+    expect(buildFtsQuery('"unclosed phrase')).toBe('"unclosed" "phrase"');
+    expect(buildFtsQuery('""   ')).toBe("");
+    expect(buildFtsQuery("love OR hate")).toBe('"love" "OR" "hate"');
+
+    const unquoted = await search("living water", "web", { bookId: "JHN" });
+    expect(unquoted.results.map((v) => v.verse)).toEqual([10, 11]);
+
+    const quoted = await search('"living water"', "web", { bookId: "JHN" });
+    expect(quoted.results.map((v) => v.verse)).toEqual([10]);
+    expect(quoted.total).toBe(1);
+
+    expect(buildFtsQuery('Jesus,“living water”')).toBe('"Jesus," "living water"');
+    expect(buildFtsQuery('("living water")')).toBe('"living water"');
+    for (const q of ['("living water")', '…“living water”!', 'given,"living water"']) {
+      const result = await search(q, "web", { bookId: "JHN" });
+      expect(result.results.map((v) => v.verse)).toEqual([10]);
+    }
+
+    const smartQuoted = await search("“living water”", "web", { bookId: "JHN" });
+    expect(smartQuoted.results.map((v) => v.verse)).toEqual([10]);
   });
 });
 
