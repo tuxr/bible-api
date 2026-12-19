@@ -6,9 +6,9 @@ A self-hosted Bible API built on Cloudflare Workers with D1 (SQLite + FTS5). Sup
 
 - **Documentation:** https://tuxr.github.io/bible-api
 - **Wiki:** https://github.com/tuxr/bible-api/wiki (architecture, data pipeline, adding translations)
-- **Public apps powered by this API:** [Dawnline Bible](https://bible.dws-cloud.com) and [Bible MCP](https://tuxr.github.io/bible-mcp)
+- **Public apps powered by this API:** [Lucet Bible](https://lucetbible.com) and [Lucet Bible MCP](https://tuxr.github.io/bible-mcp)
 
-> **Self-hosted / Private by default:** The author's production Worker runs privately behind Cloudflare Service Bindings (`workers_dev = false`, `preview_urls = false`, no public hostname) to serve Dawnline Bible and Bible MCP. To call the REST API directly, [deploy your own instance](#deploy-your-own) on Cloudflare Workers + D1.
+> **Self-hosted / Private by default:** The author's production Worker runs privately behind Cloudflare Service Bindings (`workers_dev = false`, `preview_urls = false`, no public hostname) to serve Lucet Bible and Lucet Bible MCP. To call the REST API directly, [deploy your own instance](#deploy-your-own) on Cloudflare Workers + D1.
 
 ```bash
 # Example against your own deployment
@@ -394,7 +394,7 @@ npm run typecheck
 
 ## Deployment
 
-The hosted API at bible-api.dws-cloud.com deploys automatically: merging to `main` triggers a Cloudflare Workers Build. Database changes (schema, seeding, backfills) are always run by hand. The commands below set up a new instance, or deploy manually as a fallback.
+The private production Worker deploys automatically: merging to `main` triggers a Cloudflare Workers Build. Database changes (schema, seeding, backfills) are always run by hand. The commands below set up a new instance, or deploy manually as a fallback.
 
 ```bash
 # Create production D1 database
