@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Env } from "../types.js";
 import { parseReference } from "../lib/parser.js";
-import { getTranslation, getBookName } from "../lib/db.js";
+import { getTranslation, getBookName, readDb } from "../lib/db.js";
 import {
   badRequest,
   notFound,
@@ -29,17 +29,17 @@ route.get("/:reference", async (c) => {
   } = parsed.reference;
   if (!verse || chapter !== endChapter || verse !== endVerse)
     return badRequest(c, "Specify one verse");
-  const db = c.env.DB,
+  const db = readDb(c.env.DB),
     q = c.req.query();
-  const translation = (q.translation ?? "web").toLowerCase(),
-    fallback = q.fallback?.toLowerCase();
+  const translation = (q.translation ?? "web").trim().toLowerCase() || "web",
+    fallback = q.fallback?.trim().toLowerCase() || undefined;
   const editions = [
     ...new Set(
       fallback === undefined ? [translation] : [translation, fallback],
     ),
   ];
   for (const id of editions) {
-    const result = await getTranslation(db, id);
+    const result = await getTranslation(c.env.DB, id);
     if (!result.success) return serviceUnavailable(c, result.error);
     if (!result.data) return notFound(c, "Unknown translation: " + id);
   }
@@ -48,32 +48,41 @@ route.get("/:reference", async (c) => {
     Math.max(1, parseInt(q.limit ?? "10", 10) || (q.limit === "0" ? 1 : 10)),
   );
   const offset = Math.min(100, Math.max(0, parseInt(q.offset ?? "", 10) || 0));
-  const { results } = await db
-    .prepare(
-      "SELECT * FROM cross_references WHERE from_book_id=? AND from_chapter=? AND from_verse=? ORDER BY votes DESC LIMIT ? OFFSET ?",
-    )
-    .bind(book.id, chapter, verse, limit + 1, offset)
-    .all<Target>();
-  const page = results.slice(0, limit);
-  const previews = page.length
-    ? await db.batch<{ text: string }>(
-        page.flatMap((r) =>
-          editions.map((id) =>
-            db
-              .prepare(
-                "SELECT text FROM verses WHERE translation_id=? AND book_id=? AND chapter=? AND verse BETWEEN ? AND ? ORDER BY verse",
-              )
-              .bind(
-                id,
-                r.to_book_id,
-                r.to_chapter,
-                r.to_verse_start,
-                Math.min(r.to_verse_end, r.to_verse_start + 2),
-              ),
-          ),
-        ),
+  let results: Target[];
+  let previews: D1Result<{ text: string }>[];
+  try {
+    ({ results } = await db
+      .prepare(
+        "SELECT * FROM cross_references WHERE from_book_id=? AND from_chapter=? AND from_verse=? ORDER BY votes DESC LIMIT ? OFFSET ?",
       )
-    : [];
+      .bind(book.id, chapter, verse, limit + 1, offset)
+      .all<Target>());
+    const page = results.slice(0, limit);
+    const previewStatements = page.flatMap((r) =>
+      editions.map((id) =>
+        db
+          .prepare(
+            "SELECT text FROM verses WHERE translation_id=? AND book_id=? AND chapter=? AND verse BETWEEN ? AND ? ORDER BY verse",
+          )
+          .bind(
+            id,
+            r.to_book_id,
+            r.to_chapter,
+            r.to_verse_start,
+            Math.min(r.to_verse_end, r.to_verse_start + 2),
+          ),
+      ),
+    );
+    previews = previewStatements.length
+      ? typeof db.batch === "function"
+        ? await db.batch<{ text: string }>(previewStatements)
+        : await Promise.all(previewStatements.map((s) => s.all<{ text: string }>()))
+      : [];
+  } catch (err) {
+    console.error("Failed to fetch cross-references:", err);
+    return serviceUnavailable(c, "Database temporarily unavailable");
+  }
+  const page = results.slice(0, limit);
   const references = page.map(
     (
       {

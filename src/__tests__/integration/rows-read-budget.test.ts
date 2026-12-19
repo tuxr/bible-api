@@ -131,6 +131,7 @@ describe("rows read per request", () => {
   it("bounds ranked previews and falls back", async () => {
     for (const query of [
       "translation=web",
+      "translation=web&fallback=",
       "translation=sblgnt&fallback=web",
     ]) {
       const { res, rowsRead } = await measure(
@@ -145,6 +146,9 @@ describe("rows read per request", () => {
         preview_truncated: true,
       });
     }
+    expect(
+      (await measure("/v1/cross-references/John%203:16?translation=web&fallback=nope")).res.status,
+    ).toBe(404);
     for (const ref of ["John%203", "John%203:16-17"])
       expect((await measure("/v1/cross-references/" + ref)).res.status).toBe(
         400,
