@@ -334,9 +334,9 @@ npm run db:seed -- --production
 npm run deploy
 ```
 
-Your API will be live at `https://bible-api.<your-subdomain>.workers.dev`.
+By default, `wrangler.toml` keeps the Worker private (`workers_dev = false`, `preview_urls = false`) for Cloudflare Service Binding access from sibling Workers such as `bible-web` and `bible-mcp`.
 
-To use a custom domain, update the `routes` section in `wrangler.toml` and configure DNS in your Cloudflare dashboard.
+To expose a public REST endpoint for your own deployment, either add a `routes` entry with a custom domain in `wrangler.toml` or set `workers_dev = true` (which publishes at `https://bible-api.<your-subdomain>.workers.dev`).
 
 ### Cost
 

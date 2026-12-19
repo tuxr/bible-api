@@ -32,14 +32,14 @@ npm run data:validate -- --remote
 Before smoke testing, inspect `Cf-Cache-Status` and applicable zone Cache Rules. The worker does not enable Workers Cache in `wrangler.toml`; do not assume Cloudflare edge caching is active merely from response cache headers. Browser and intermediary caching still applies. If an edge cache rule is active, purge `/v1/translations` after a successful seed.
 
 ```bash
-curl -s -D - -o /dev/null "https://bible-api.dws-cloud.com/v1/translations" | grep -i '^cf-cache-status:'
-curl -s "https://bible-api.dws-cloud.com/v1/translations"
-curl -s "https://bible-api.dws-cloud.com/v1/verses/John%203:16?translation=tcgnt"
-curl -s "https://bible-api.dws-cloud.com/v1/search?q=%CE%BA%CF%8C%CF%83%CE%BC%CE%BF%CE%BD&translation=tcgnt"
+curl -s -D - -o /dev/null "https://<your-worker-url>/v1/translations" | grep -i '^cf-cache-status:'
+curl -s "https://<your-worker-url>/v1/translations"
+curl -s "https://<your-worker-url>/v1/verses/John%203:16?translation=tcgnt"
+curl -s "https://<your-worker-url>/v1/search?q=%CE%BA%CF%8C%CF%83%CE%BC%CE%BF%CE%BD&translation=tcgnt"
 curl -s -o /dev/null -w "%{http_code}\n" \
-  "https://bible-api.dws-cloud.com/v1/verses/Genesis%201:1?translation=tcgnt"
-curl -s "https://bible-api.dws-cloud.com/v1/verses/John%203:16"
-curl -s "https://bible-api.dws-cloud.com/v1/search?q=love&translation=web"
+  "https://<your-worker-url>/v1/verses/Genesis%201:1?translation=tcgnt"
+curl -s "https://<your-worker-url>/v1/verses/John%203:16"
+curl -s "https://<your-worker-url>/v1/search?q=love&translation=web"
 ```
 
 Success requires: TCGNT count at least 7,900; polytonic, tag-free John 3:16; TCGNT Genesis 1:1 returns 404; and default WEB verse/search behavior remains intact.

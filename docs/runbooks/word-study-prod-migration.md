@@ -67,11 +67,11 @@ Expect Luke 9:27 to end at "τοῦ Θεοῦ.", about 5,500 `grc` and 9,400 `he
 Merge the PR; Workers Builds deploys `main` within about a minute (`npm run deploy` is only a manual fallback). Then:
 
 ```bash
-curl -s 'https://bible-api.dws-cloud.com/v1/chapters/Luke/9?translation=tcgnt' | head -c 300          # no words key
-curl -s 'https://bible-api.dws-cloud.com/v1/chapters/Luke/9?translation=tcgnt&words=1' | head -c 600
-curl -s 'https://bible-api.dws-cloud.com/v1/chapters/Genesis/1?translation=web&words=1' | head -c 300  # normal payload
-curl -s 'https://bible-api.dws-cloud.com/v1/lexicon/G1841'
-curl -s 'https://bible-api.dws-cloud.com/v1/lexicon?ids=G1841,H7225'
+curl -s 'https://<your-worker-url>/v1/chapters/Luke/9?translation=tcgnt' | head -c 300          # no words key
+curl -s 'https://<your-worker-url>/v1/chapters/Luke/9?translation=tcgnt&words=1' | head -c 600
+curl -s 'https://<your-worker-url>/v1/chapters/Genesis/1?translation=web&words=1' | head -c 300  # normal payload
+curl -s 'https://<your-worker-url>/v1/lexicon/G1841'
+curl -s 'https://<your-worker-url>/v1/lexicon?ids=G1841,H7225'
 ```
 
 ## Rollback

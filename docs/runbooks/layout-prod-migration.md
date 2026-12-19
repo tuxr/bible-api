@@ -61,9 +61,9 @@ Step 4's dry run also listed the 48 `web` verses as skipped (stored text differs
 ## Verify
 
 ```bash
-curl -s "https://bible-api.dws-cloud.com/v1/chapters/Psalms/23?translation=bsb&layout=1" | jq '.verses[0]'
-curl -s "https://bible-api.dws-cloud.com/v1/chapters/Psalms/119?translation=web" | jq -r '.verses[7].text'   # no trailing "BETH"
-curl -s "https://bible-api.dws-cloud.com/v1/chapters/Psalms/23?translation=bsb" | jq '.verses[0] | keys'     # ["text","verse"]: default unchanged
+curl -s "https://<your-worker-url>/v1/chapters/Psalms/23?translation=bsb&layout=1" | jq '.verses[0]'
+curl -s "https://<your-worker-url>/v1/chapters/Psalms/119?translation=web" | jq -r '.verses[7].text'   # no trailing "BETH"
+curl -s "https://<your-worker-url>/v1/chapters/Psalms/23?translation=bsb" | jq '.verses[0] | keys'     # ["text","verse"]: default unchanged
 ```
 
 ## Rollback

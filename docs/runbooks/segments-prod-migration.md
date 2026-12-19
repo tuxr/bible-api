@@ -7,7 +7,7 @@ This migration adds an opt-in `segments` field for USFX `<wj>` (words of Jesus) 
 1. Check live cache behavior and record it in the change ticket:
 
    ```bash
-   curl -sSI https://bible-api.dws-cloud.com/v1/verses/John%203:16 | grep -i cf-cache-status
+   curl -sSI https://<your-worker-url>/v1/verses/John%203:16 | grep -i cf-cache-status
    ```
 
    Inspect Workers Cache configuration and zone Cache Rules. Do not assume Cloudflare edge caching is enabled. If a cache is active, confirm query strings participate in the cache key and prepare its purge command. Do not pre-prime `?segments=1` before data is ready.
@@ -37,9 +37,9 @@ npx wrangler d1 execute bible-db --remote --command "SELECT segments FROM verses
 Merge the PR only after a successful backfill; Workers Builds deploys `main` within about a minute (`npm run deploy` is only a manual fallback). If an edge cache is active, purge the affected URLs after the deploy.
 
 ```bash
-curl -s https://bible-api.dws-cloud.com/v1/verses/John%203:16
-curl -s 'https://bible-api.dws-cloud.com/v1/verses/John%203:16?segments=1'
-curl -s 'https://bible-api.dws-cloud.com/v1/verses/John%203:16,%20John%203:17?segments=1'
+curl -s https://<your-worker-url>/v1/verses/John%203:16
+curl -s 'https://<your-worker-url>/v1/verses/John%203:16?segments=1'
+curl -s 'https://<your-worker-url>/v1/verses/John%203:16,%20John%203:17?segments=1'
 ```
 
 Confirm the default response has no `segments` key, the opt-in response has segment text concatenating exactly to `verse.text`, and comma-separated references preserve marked spans. Search and random endpoints remain unmarked.
