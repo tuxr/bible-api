@@ -23,17 +23,24 @@ const SLACK = 5;
 
 /** Wrap a D1 binding (and any session it opens) so every statement adds its `meta.rows_read`. */
 function meteredDb(db: D1Database) {
-  const meter = { rowsRead: 0, statements: [] as { sql: string; rowsRead: number }[] };
+  const meter = {
+    rowsRead: 0,
+    statements: [] as { sql: string; rowsRead: number }[],
+  };
   const sqlByStatement = new WeakMap<D1PreparedStatement, string>();
   const rawByProxy = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
   const record = (sql: string, rowsRead = 0) => {
     meter.rowsRead += rowsRead;
     meter.statements.push({ sql, rowsRead });
   };
-  const wrap = (statement: D1PreparedStatement, sql: string): D1PreparedStatement => {
+  const wrap = (
+    statement: D1PreparedStatement,
+    sql: string,
+  ): D1PreparedStatement => {
     const proxied = new Proxy(statement, {
       get(target, prop) {
-        if (prop === "bind") return (...values: unknown[]) => wrap(target.bind(...values), sql);
+        if (prop === "bind")
+          return (...values: unknown[]) => wrap(target.bind(...values), sql);
         if (prop === "all" || prop === "run") {
           return async () => {
             const result = await target[prop]();
@@ -66,10 +73,17 @@ function meteredDb(db: D1Database) {
         }
         if (prop === "batch") {
           return async (statements: D1PreparedStatement[]) => {
-            const rawStatements = statements.map((stmt) => rawByProxy.get(stmt) ?? stmt);
-            const results = await (target as unknown as D1Database).batch(rawStatements);
+            const rawStatements = statements.map(
+              (stmt) => rawByProxy.get(stmt) ?? stmt,
+            );
+            const results = await (target as unknown as D1Database).batch(
+              rawStatements,
+            );
             results.forEach((result, index) => {
-              record(sqlByStatement.get(statements[index]!) ?? "<batch>", result.meta?.rows_read);
+              record(
+                sqlByStatement.get(statements[index]!) ?? "<batch>",
+                result.meta?.rows_read,
+              );
             });
             return results;
           };
@@ -96,21 +110,46 @@ async function measure(path: string) {
 
 beforeAll(async () => {
   await setupTestDatabase(env.DB);
+  await env.DB.prepare(
+    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<5011) INSERT INTO cross_references SELECT 'JHN' ,3,CASE WHEN i<=11 THEN 16 ELSE 17 END,'GEN',1,i,i+3,5012-i FROM n",
+  ).run();
   // Filler in chapters no test requests, so only a scan would touch it.
   await env.DB.prepare(
     `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${FILLER_ROWS - 1})
      INSERT INTO verses (translation_id, book_id, chapter, verse, text, text_plain, words)
      SELECT CASE i % 2 WHEN 0 THEN 'web' ELSE 'tcgnt' END, 'JHN', 100 + i / 60, i % 60 + 1,
             'filler', 'filler', '[{"surface":"filler","strong":"G1"}]'
-     FROM n`
+     FROM n`,
   ).run();
   await env.DB.prepare(
     `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${FILLER_ROWS - 1})
-     INSERT INTO lexicon (id, language, entry) SELECT 'X' || i, 'grc', '{}' FROM n`
+     INSERT INTO lexicon (id, language, entry) SELECT 'X' || i, 'grc', '{}' FROM n`,
   ).run();
 });
 
 describe("rows read per request", () => {
+  it("bounds ranked previews and falls back", async () => {
+    for (const query of [
+      "translation=web",
+      "translation=sblgnt&fallback=web",
+    ]) {
+      const { res, rowsRead } = await measure(
+        "/v1/cross-references/John%203:16?limit=10&" + query,
+      );
+      expect(res.status).toBe(200);
+      expect(rowsRead).toBeLessThanOrEqual(80);
+      const body = (await res.json()) as any;
+      expect(body.has_more).toBe(true);
+      expect(body.references[0]).toMatchObject({
+        text_translation: "web",
+        preview_truncated: true,
+      });
+    }
+    for (const ref of ["John%203", "John%203:16-17"])
+      expect((await measure("/v1/cross-references/" + ref)).res.status).toBe(
+        400,
+      );
+  });
   it("detects a scan (control: the meter and the filler work)", async () => {
     const { db, meter } = meteredDb(env.DB);
     await db.prepare("SELECT COUNT(*) AS n FROM verses").first();
@@ -118,7 +157,9 @@ describe("rows read per request", () => {
   });
 
   it("GET /v1/chapters/John/3 (web) reads about the verses it returns", async () => {
-    const { res, rowsRead } = await measure("/v1/chapters/John/3?translation=web");
+    const { res, rowsRead } = await measure(
+      "/v1/chapters/John/3?translation=web",
+    );
     expect(res.status).toBe(200);
     const body = await parseJson<ChapterApiResponse>(res);
     expect(rowsRead).toBeLessThanOrEqual(body.verses.length + SLACK);
@@ -126,21 +167,32 @@ describe("rows read per request", () => {
   });
 
   it("GET /v1/chapters/John/3 (web) with layout=1 reads no more than without it", async () => {
-    const { res, rowsRead } = await measure("/v1/chapters/John/3?translation=web&layout=1");
+    const { res, rowsRead } = await measure(
+      "/v1/chapters/John/3?translation=web&layout=1",
+    );
     expect(res.status).toBe(200);
     const body = await parseJson<ChapterApiResponse>(res);
     expect(rowsRead).toBeLessThanOrEqual(body.verses.length + SLACK);
   });
 
   it("GET /v1/chapters/John/3?translation=tcgnt&segments=1&words=1 reads about the verses and lexicon entries it returns", async () => {
-    const { res, rowsRead } = await measure("/v1/chapters/John/3?translation=tcgnt&segments=1&words=1");
+    const { res, rowsRead } = await measure(
+      "/v1/chapters/John/3?translation=tcgnt&segments=1&words=1",
+    );
     expect(res.status).toBe(200);
     const body = await parseJson<ChapterApiResponse>(res);
-    const lexiconIds = new Set(body.verses.flatMap((v) => v.words ?? []).map((w) => w.strong).filter(Boolean));
+    const lexiconIds = new Set(
+      body.verses
+        .flatMap((v) => v.words ?? [])
+        .map((w) => w.strong)
+        .filter(Boolean),
+    );
     expect(lexiconIds.size).toBeGreaterThan(0);
     // The id-list lookup reads ~3 rows per id (json_each + primary-key probe); production
     // measured 981 rows for Luke 9's 327 ids.
-    expect(rowsRead).toBeLessThanOrEqual(body.verses.length + 3 * lexiconIds.size + SLACK);
+    expect(rowsRead).toBeLessThanOrEqual(
+      body.verses.length + 3 * lexiconIds.size + SLACK,
+    );
     expect(rowsRead).toBeLessThanOrEqual(MAX_ROWS_PER_REQUEST);
   });
 
@@ -167,9 +219,21 @@ describe("rows read per request", () => {
     it.each([
       ["a rare word", "q=loved&translation=web", 0],
       ["a common word (capped total)", "q=filler&translation=web", 0],
-      ["the last page of the window", "q=filler&translation=web&offset=980&limit=20", 980],
-      ["book and testament filters", "q=filler&translation=web&book=JHN&testament=NT&limit=100", 0],
-      ["a testament with no matches", "q=filler&translation=web&testament=OT", 0],
+      [
+        "the last page of the window",
+        "q=filler&translation=web&offset=980&limit=20",
+        980,
+      ],
+      [
+        "book and testament filters",
+        "q=filler&translation=web&book=JHN&testament=NT&limit=100",
+        0,
+      ],
+      [
+        "a testament with no matches",
+        "q=filler&translation=web&testament=OT",
+        0,
+      ],
     ])("%s", async (_name, query, offset) => {
       const { res, rowsRead } = await measure(`/v1/search?${query}`);
       expect(res.status).toBe(200);
@@ -188,7 +252,9 @@ describe("rows read per request", () => {
   });
 
   it("GET /v1/search past the result window is rejected before searching", async () => {
-    const { res, rowsRead } = await measure("/v1/search?q=filler&translation=web&offset=990&limit=20");
+    const { res, rowsRead } = await measure(
+      "/v1/search?q=filler&translation=web&offset=990&limit=20",
+    );
     expect(res.status).toBe(400);
     expect(rowsRead).toBeLessThanOrEqual(SLACK);
   });
@@ -198,7 +264,9 @@ describe("rows read per request", () => {
     expect(single.res.status).toBe(200);
     expect(single.rowsRead).toBeLessThanOrEqual(1 + SLACK);
 
-    const multi = await measure("/v1/verses/Genesis%201:1,%20John%203:16?translation=web");
+    const multi = await measure(
+      "/v1/verses/Genesis%201:1,%20John%203:16?translation=web",
+    );
     expect(multi.res.status).toBe(200);
     // Two independent indexed verse+book joins, still nowhere near the 5,000 filler rows.
     expect(multi.rowsRead).toBeLessThanOrEqual(2 * (1 + SLACK));
@@ -215,11 +283,20 @@ describe("rows read per request", () => {
   });
 
   it("GET /v1/chapters/John/3?translation=sblgnt&words=1 stays within verse + lexicon budget", async () => {
-    const { res, rowsRead } = await measure("/v1/chapters/John/3?translation=sblgnt&words=1");
+    const { res, rowsRead } = await measure(
+      "/v1/chapters/John/3?translation=sblgnt&words=1",
+    );
     expect(res.status).toBe(200);
     const body = await parseJson<ChapterApiResponse>(res);
-    const lexiconIds = new Set(body.verses.flatMap((v) => v.words ?? []).map((w) => w.strong).filter(Boolean));
+    const lexiconIds = new Set(
+      body.verses
+        .flatMap((v) => v.words ?? [])
+        .map((w) => w.strong)
+        .filter(Boolean),
+    );
     expect(lexiconIds.size).toBeGreaterThan(0);
-    expect(rowsRead).toBeLessThanOrEqual(body.verses.length + 3 * lexiconIds.size + SLACK);
+    expect(rowsRead).toBeLessThanOrEqual(
+      body.verses.length + 3 * lexiconIds.size + SLACK,
+    );
   });
 });

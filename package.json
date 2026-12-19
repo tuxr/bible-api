@@ -28,7 +28,10 @@
     "db:backfill:layout": "tsx data/scripts/backfill-layout.ts",
     "db:migrate:search-index": "tsx data/scripts/migrate-search-index.ts",
     "db:migrate:sources": "tsx data/scripts/migrate-sources.ts",
-    "db:migrate:drop-redundant-indexes": "tsx data/scripts/migrate-drop-redundant-indexes.ts"
+    "db:migrate:drop-redundant-indexes": "tsx data/scripts/migrate-drop-redundant-indexes.ts",
+    "data:cross-refs": "tsx data/scripts/parse-cross-refs.ts",
+    "db:migrate:cross-refs": "tsx data/scripts/migrate-cross-refs.ts",
+    "db:seed:cross-refs": "tsx data/scripts/seed-cross-refs.ts"
   },
   "dependencies": {
     "hono": "^4.13.16"

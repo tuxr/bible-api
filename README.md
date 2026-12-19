@@ -427,3 +427,18 @@ Bible texts are sourced from [eBible.org](https://ebible.org/) in USFX (Unified 
 ## License
 
 MIT
+
+### Related passages
+
+`GET /v1/cross-references/John%203:16?translation=web&fallback=bsb&limit=10&offset=0`
+returns vote-ranked targets with up to three verses of preview text. The pinned
+[OpenBible.info Cross-References](https://www.openbible.info/labs/cross-references/)
+archive (14 December 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
+is included because the upstream URL changes. The parser maps OSIS codes and
+excludes nonpositive votes, self links and cross-chapter ranges.
+
+Run `npm run data:download`, then `npm run data:cross-refs`. Review
+`npm run db:migrate:cross-refs -- --dry-run` and `npm run db:seed:cross-refs -- --dry-run`.
+Without flags these write local D1. Only after production approval, run migration
+then seed with `-- --remote` before deploying. Replaying a batch replaces matching rows.
+The bundled iOS database stays empty for this table.

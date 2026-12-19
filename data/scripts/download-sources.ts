@@ -168,6 +168,10 @@ async function main() {
 
   await ensureDir(SOURCES_DIR);
   const lock = await readLock();
+  const file = join(SOURCES_DIR,"cross-references.zip");
+  const zip = await readIfExists(file) ?? await readIfExists("data/archive/cross-references.zip") ?? await fetchBuffer(lock.crossReferences.url);
+  if(sha256(zip)!==lock.crossReferences.sha256) throw Error("Cross-reference source differs from lock");
+  await writeFile(file,zip);
 
   if (refresh) {
     let changed = 0;

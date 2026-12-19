@@ -12,6 +12,7 @@ import { readDb } from "./lib/db.js";
 import { CACHE_NONE, notFound, serverError } from "./lib/response.js";
 
 // Import route handlers
+import crossReferences from "./routes/cross-references.js";
 import verses from "./routes/verses.js";
 import chapters from "./routes/chapters.js";
 import search from "./routes/search.js";
@@ -34,6 +35,7 @@ app.get("/", (c) => {
       description: "Free REST API for Bible verses with full-text search",
       documentation: "https://tuxr.github.io/bible-api",
       endpoints: {
+        cross_references: "/v1/cross-references/:reference",
         verses: "/v1/verses/:reference",
         chapters: "/v1/chapters/:book/:chapter",
         search: "/v1/search?q=:query",
@@ -51,6 +53,7 @@ app.get("/", (c) => {
 });
 
 // Mount routes under /v1
+app.route("/v1/cross-references", crossReferences);
 app.route("/v1/verses", verses);
 app.route("/v1/chapters", chapters);
 app.route("/v1/search", search);

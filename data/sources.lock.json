@@ -1,4 +1,5 @@
 {
+  "crossReferences": {"url":"https://a.openbible.info/data/cross-references.zip","sha256":"ab02b3c0e5d53cdeafcf7328026dddfd75ca3be661f6e61d8e3bb26f940decd8"},
   "texts": {
     "web": {
       "file": "engwebp_usfx.zip",
